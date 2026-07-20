@@ -190,6 +190,12 @@ const SchoolDB = {
     if (!db.teacherTimetable){ db.teacherTimetable = {}; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     if (!db.classTimetable){ db.classTimetable = {}; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     if (!Array.isArray(db.attendance)){ db.attendance = []; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    else {
+      // migration: older attendance records pre-date per-session locking
+      let lockMigrated = false;
+      db.attendance.forEach(a => { if (!a.lockedSessions){ a.lockedSessions = { morning:false, afternoon:false }; lockMigrated = true; } });
+      if (lockMigrated) localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
     return db;
   },
   save(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); },
@@ -434,15 +440,29 @@ function markAttendance(classCode, date, session, records, markedBy){
     existing[session] = records;
     existing.markedBy = markedBy || null;
     existing.markedAt = new Date().toISOString();
+    existing.lockedSessions[session] = true;
   } else {
-    const rec = { id:'AT'+Date.now(), classCode, date, morning:null, afternoon:null, markedBy: markedBy || null, markedAt: new Date().toISOString() };
+    const rec = { id:'AT'+Date.now(), classCode, date, morning:null, afternoon:null, lockedSessions:{ morning:false, afternoon:false }, markedBy: markedBy || null, markedAt: new Date().toISOString() };
     rec[session] = records;
+    rec.lockedSessions[session] = true;
     db.attendance.unshift(rec);
   }
   SchoolDB.save(db);
 }
 function getAttendanceForClassDate(classCode, date){
   return SchoolDB.get().attendance.find(a => a.classCode===classCode && a.date===date) || null;
+}
+/* Once a session is saved via markAttendance it locks automatically; only unlockAttendanceSession (Admin) can reopen it. */
+function isSessionLocked(classCode, date, session){
+  const rec = getAttendanceForClassDate(classCode, date);
+  return !!(rec && rec.lockedSessions && rec.lockedSessions[session]);
+}
+function unlockAttendanceSession(classCode, date, session){
+  const db = SchoolDB.get();
+  const rec = db.attendance.find(a => a.classCode===classCode && a.date===date);
+  if (!rec) return;
+  rec.lockedSessions[session] = false;
+  SchoolDB.save(db);
 }
 function getAttendanceDatesForClass(classCode){
   return SchoolDB.get().attendance.filter(a=>a.classCode===classCode).sort((a,b)=>b.date.localeCompare(a.date));

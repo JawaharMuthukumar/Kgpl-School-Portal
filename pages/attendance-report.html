@@ -86,6 +86,22 @@ tailwind.config = { theme: { extend: {
       <button class="tab-item" id="tab-btn-student" onclick="switchTab('student')">Student-wise</button>
     </div>
 
+    <div class="card p-6 mb-7 no-print hidden" id="admin-unlock-card">
+      <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Unlock a Submitted Session</div>
+      <p class="text-caption mb-5">Once a Class Teacher saves Morning or Afternoon attendance it locks automatically. Unlock a specific class/date/session here only when a genuine correction is needed.</p>
+      <div class="flex flex-wrap items-end gap-4 mb-5">
+        <div class="field-group" style="width:220px">
+          <select class="field-input" id="unlock-class-select"></select>
+          <label class="field-label">Class</label>
+        </div>
+        <div class="field-group" style="width:200px">
+          <input type="date" class="field-input" id="unlock-date">
+          <label class="field-label">Date</label>
+        </div>
+      </div>
+      <div id="unlock-sessions" class="space-y-2.5"></div>
+    </div>
+
     <div id="report-print">
 
     <!-- ============ Class-wise ============ -->
@@ -146,6 +162,36 @@ if (isTeacher){
   const teacher0 = db0.teachers.find(t => t.id === session.id);
   lockedClass = teacher0 ? teacher0.assignedClass : null;
   if (lockedClass) document.getElementById('my-class-label').textContent = 'My Class · ' + classLabel(lockedClass).replace('Class ','');
+} else {
+  document.getElementById('admin-unlock-card').classList.remove('hidden');
+  const unlockClassSelect = document.getElementById('unlock-class-select');
+  const unlockDateInput = document.getElementById('unlock-date');
+  unlockClassSelect.innerHTML = CLASS_LIST.map(c => `<option value="${c.code}">Class ${c.label}</option>`).join('');
+  unlockDateInput.value = new Date().toISOString().slice(0,10);
+
+  function renderUnlockSessions(){
+    const classCode = unlockClassSelect.value;
+    const date = unlockDateInput.value;
+    const rec = getAttendanceForClassDate(classCode, date);
+    document.getElementById('unlock-sessions').innerHTML = ATTENDANCE_SESSIONS.map(sess => {
+      const marked = !!(rec && rec[sess.key]);
+      const locked = isSessionLocked(classCode, date, sess.key);
+      const statusText = !marked ? 'Not marked yet' : (locked ? 'Locked — submitted' : 'Unlocked');
+      return `
+      <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200">
+        <div><div class="font-semibold text-sm">${sess.label}</div><div class="text-caption">${statusText}</div></div>
+        ${locked ? `<button class="btn btn-sm btn-outline" onclick="doUnlock('${sess.key}')"><i data-lucide="lock-open" class="w-3.5 h-3.5"></i>Unlock</button>` : ''}
+      </div>`;
+    }).join('');
+    lucide.createIcons();
+  }
+  window.doUnlock = function(sessionKey){
+    unlockAttendanceSession(unlockClassSelect.value, unlockDateInput.value, sessionKey);
+    renderUnlockSessions();
+  };
+  unlockClassSelect.addEventListener('change', renderUnlockSessions);
+  unlockDateInput.addEventListener('change', renderUnlockSessions);
+  renderUnlockSessions();
 }
 
 function switchTab(tab){

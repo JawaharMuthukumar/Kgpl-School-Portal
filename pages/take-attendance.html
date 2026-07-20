@@ -78,7 +78,7 @@ tailwind.config = { theme: { extend: {
       <div class="card p-6">
         <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div class="font-semibold text-sm" style="color:var(--text-900)" id="rows-title">Mark each student — defaults to Present</div>
-          <div class="flex gap-2.5">
+          <div class="flex gap-2.5" id="rows-actions">
             <button class="btn btn-ghost" id="mark-all-present"><i data-lucide="check-check" class="w-4 h-4"></i>Mark All Present</button>
             <button class="btn btn-primary" id="save-btn"><i data-lucide="check" class="w-4 h-4"></i>Save Attendance</button>
           </div>
@@ -112,6 +112,7 @@ if (teacher){
 
     let currentSession = ATTENDANCE_SESSIONS[0].key;
     let statusMap = {};
+    let sessionLocked = false;
 
     const sessionToggle = document.getElementById('session-toggle');
     function renderSessionToggle(){
@@ -131,23 +132,28 @@ if (teacher){
     function updateSessionStatus(){
       const existing = getAttendanceForClassDate(assignedClass, dateInput.value);
       const marked = ATTENDANCE_SESSIONS.filter(sess => existing && existing[sess.key]);
-      document.getElementById('session-status').textContent = marked.length
-        ? 'Already marked for ' + marked.map(s=>s.label.split(' · ')[0]).join(' & ') + ' on this date'
-        : 'Not marked yet for this date';
       const sessLabel = ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label;
-      document.getElementById('rows-title').textContent = `Mark each student — ${sessLabel} — defaults to Present`;
+      document.getElementById('session-status').textContent = sessionLocked
+        ? '🔒 ' + sessLabel.split(' · ')[0] + ' attendance submitted and locked. Ask the Admin to unlock it to make changes.'
+        : (marked.length
+          ? 'Already marked for ' + marked.map(s=>s.label.split(' · ')[0]).join(' & ') + ' on this date'
+          : 'Not marked yet for this date');
+      document.getElementById('rows-title').textContent = sessionLocked
+        ? `Mark each student — ${sessLabel} — locked`
+        : `Mark each student — ${sessLabel} — defaults to Present`;
+      document.getElementById('rows-actions').classList.toggle('hidden', sessionLocked);
     }
 
     function renderRows(){
       document.getElementById('att-rows').innerHTML = students.map(s => `
-        <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200">
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200${sessionLocked?' opacity-60':''}">
           <div class="flex items-center gap-3">
             <div class="avatar" style="width:32px;height:32px;font-size:11px">${initials(s.name)}</div>
             <div><div class="font-semibold text-sm">${escapeHtml(s.name)}</div><div class="text-caption">${s.regno}</div></div>
           </div>
           <div class="flex gap-2">
-            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="present" onclick="setStatus('${s.id}','present')" style="${statusMap[s.id]==='present'?'background:var(--success);border-color:var(--success);color:#fff':''}"><i data-lucide="check" class="w-3.5 h-3.5"></i>Present</button>
-            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="absent" onclick="setStatus('${s.id}','absent')" style="${statusMap[s.id]==='absent'?'background:var(--danger);border-color:var(--danger);color:#fff':''}"><i data-lucide="x" class="w-3.5 h-3.5"></i>Absent</button>
+            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="present" ${sessionLocked?'disabled':`onclick="setStatus('${s.id}','present')"`} style="${statusMap[s.id]==='present'?'background:var(--success);border-color:var(--success);color:#fff':''}"><i data-lucide="check" class="w-3.5 h-3.5"></i>Present</button>
+            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="absent" ${sessionLocked?'disabled':`onclick="setStatus('${s.id}','absent')"`} style="${statusMap[s.id]==='absent'?'background:var(--danger);border-color:var(--danger);color:#fff':''}"><i data-lucide="x" class="w-3.5 h-3.5"></i>Absent</button>
           </div>
         </div>`).join('') || `<p class="text-caption text-center py-8">No students in this class yet.</p>`;
       lucide.createIcons();
@@ -155,6 +161,7 @@ if (teacher){
     }
 
     window.setStatus = function(studentId, status){
+      if (sessionLocked) return;
       statusMap[studentId] = status;
       renderRows();
     };
@@ -162,8 +169,16 @@ if (teacher){
     function loadForSession(){
       const existing = getAttendanceForClassDate(assignedClass, dateInput.value);
       const sessionRecords = existing ? existing[currentSession] : null;
+      sessionLocked = isSessionLocked(assignedClass, dateInput.value, currentSession);
       statusMap = {};
-      students.forEach(s => { statusMap[s.id] = sessionRecords && sessionRecords[s.id] ? sessionRecords[s.id] : 'present'; });
+      if (sessionRecords){
+        students.forEach(s => { statusMap[s.id] = sessionRecords[s.id] || 'present'; });
+      } else if (currentSession === 'afternoon' && existing && existing.morning){
+        // Carry the morning session's marks forward as the afternoon starting point.
+        students.forEach(s => { statusMap[s.id] = existing.morning[s.id] || 'present'; });
+      } else {
+        students.forEach(s => { statusMap[s.id] = 'present'; });
+      }
       updateSessionStatus();
       renderRows();
     }
@@ -179,14 +194,17 @@ if (teacher){
     loadForSession();
 
     document.getElementById('mark-all-present').addEventListener('click', () => {
+      if (sessionLocked) return;
       students.forEach(s => { statusMap[s.id] = 'present'; });
       renderRows();
     });
 
     document.getElementById('save-btn').addEventListener('click', () => {
+      if (sessionLocked) return;
+      const savedLabel = ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label;
       markAttendance(assignedClass, dateInput.value, currentSession, statusMap, teacher.id);
-      updateSessionStatus();
-      alert(`${ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label} attendance saved for ${dateInput.value}`);
+      loadForSession();
+      alert(`${savedLabel} attendance saved for ${dateInput.value}. It is now locked and cannot be edited.`);
     });
   }
 }
