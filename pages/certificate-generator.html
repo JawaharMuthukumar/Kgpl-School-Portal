@@ -84,9 +84,9 @@ body.student-mode .main-content{ margin-left:0; }
         </div>
         <div class="field-group">
           <select class="field-input" id="c-type">
+            <option value="attendance">Attendance Certificate</option>
             <option value="bonafide">Bonafide Certificate</option>
-            <option value="transfer">Transfer Certificate</option>
-            <option value="study">Study Certificate</option>
+            <option value="conduct">Conduct Certificate</option>
           </select>
           <label class="field-label">Certificate Type</label>
         </div>
@@ -104,7 +104,7 @@ body.student-mode .main-content{ margin-left:0; }
             <div class="text-xs font-bold tracking-widest text-slate-500 uppercase">Government of Tamil Nadu · School Education Department</div>
             <div class="text-2xl font-extrabold text-primary mt-1">Government Higher Secondary School</div>
             <div class="text-sm text-slate-500">Kangayampalayam, Tiruppur District, Tamil Nadu</div>
-            <div class="text-lg font-bold mt-5 underline" id="cert-title">BONAFIDE CERTIFICATE</div>
+            <div class="text-lg font-bold mt-5 underline" id="cert-title">ATTENDANCE CERTIFICATE</div>
           </div>
           <div class="text-[15px] leading-8 text-slate-800" id="cert-body">Select a student to preview the certificate.</div>
           <div class="flex items-end justify-between mt-16">
@@ -114,7 +114,8 @@ body.student-mode .main-content{ margin-left:0; }
             </div>
             <div class="text-center">
               <div class="h-12"></div>
-              <div class="border-t border-slate-400 pt-1 text-sm font-semibold">Headmaster</div>
+              <div class="border-t border-slate-400 pt-1 text-sm font-semibold">C.Martin Devesagayam</div>
+              <div class="text-xs text-slate-500">Headmaster</div>
             </div>
           </div>
         </div>
@@ -134,7 +135,7 @@ body.student-mode .main-content{ margin-left:0; }
 <script>
 lucide.createIcons();
 
-const TITLES = { bonafide:'BONAFIDE CERTIFICATE', transfer:'TRANSFER CERTIFICATE', study:'STUDY CERTIFICATE' };
+const TITLES = { attendance:'ATTENDANCE CERTIFICATE', bonafide:'BONAFIDE CERTIFICATE', conduct:'CONDUCT CERTIFICATE' };
 const params = new URLSearchParams(location.search);
 const reqId = params.get('req');
 
@@ -184,10 +185,10 @@ if (reqId){
     let body = '';
     if (type === 'bonafide'){
       body = `This is to certify that <b>${escapeHtml(s.name)}</b>${s.father?', son/daughter of Mr. '+escapeHtml(s.father):''}, bearing Register Number <b>${s.regno}</b> and Admission Number <b>${s.admissionNo}</b>, is a bona fide student of this school, studying in <b>Class ${cls}</b> during the academic year 2025–2026.<br><br>This certificate is issued upon request for official purposes.`;
-    } else if (type === 'transfer'){
-      body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, was a student of this school studying in <b>Class ${cls}</b>. The student's conduct and character during the period of study were found to be satisfactory. This Transfer Certificate is issued on request.`;
+    } else if (type === 'conduct'){
+      body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, is a student of this school studying in <b>Class ${cls}</b>. The student's conduct and character during the period of study at this institution have been found to be satisfactory. This Conduct Certificate is issued upon request.`;
     } else {
-      body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, is currently studying in <b>Class ${cls}</b> at this institution for the academic year 2025–2026. This Study Certificate is issued for official use.`;
+      body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, is currently studying in <b>Class ${cls}</b> at this institution for the academic year 2025–2026, and has maintained satisfactory attendance as per school records. This Attendance Certificate is issued for official use.`;
     }
     document.getElementById('cert-body').innerHTML = body;
 
@@ -241,7 +242,7 @@ document.getElementById('c-student').addEventListener('change', renderCert);
 document.getElementById('c-type').addEventListener('change', renderCert);
 document.getElementById('c-date').addEventListener('change', renderCert);
 
-const TITLES = { bonafide:'BONAFIDE CERTIFICATE', transfer:'TRANSFER CERTIFICATE', study:'STUDY CERTIFICATE' };
+const TITLES = { attendance:'ATTENDANCE CERTIFICATE', bonafide:'BONAFIDE CERTIFICATE', conduct:'CONDUCT CERTIFICATE' };
 
 function renderCert(){
   const sid = document.getElementById('c-student').value;
@@ -255,10 +256,10 @@ function renderCert(){
   let body = '';
   if (type === 'bonafide'){
     body = `This is to certify that <b>${escapeHtml(s.name)}</b>${s.father?', son/daughter of Mr. '+escapeHtml(s.father):''}, bearing Register Number <b>${s.regno}</b> and Admission Number <b>${s.admissionNo}</b>, is a bona fide student of this school, studying in <b>Class ${cls}</b> during the academic year 2025–2026.<br><br>This certificate is issued upon request for official purposes.`;
-  } else if (type === 'transfer'){
-    body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, was a student of this school studying in <b>Class ${cls}</b>. The student's conduct and character during the period of study were found to be satisfactory. This Transfer Certificate is issued on request.`;
+  } else if (type === 'conduct'){
+    body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, is a student of this school studying in <b>Class ${cls}</b>. The student's conduct and character during the period of study at this institution have been found to be satisfactory. This Conduct Certificate is issued upon request.`;
   } else {
-    body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, is currently studying in <b>Class ${cls}</b> at this institution for the academic year 2025–2026. This Study Certificate is issued for official use.`;
+    body = `This is to certify that <b>${escapeHtml(s.name)}</b>, Register Number <b>${s.regno}</b>, is currently studying in <b>Class ${cls}</b> at this institution for the academic year 2025–2026, and has maintained satisfactory attendance as per school records. This Attendance Certificate is issued for official use.`;
   }
   document.getElementById('cert-body').innerHTML = body;
 }

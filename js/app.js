@@ -84,7 +84,7 @@ function seed(){
   const db = {
     meta: { regCounter: 1, employeeCounter: 101 },
     admins: [
-      { staffId:'GHSS-HM-001', password:'Admin@123', name:'R. Kumaresan', role:'Headmaster', initials:'RK' }
+      { staffId:'GHSS-HM-001', password:'Admin@123', name:'C.Martin Devesagayam', role:'Headmaster', initials:'CD' }
     ],
     teachers: [],
     students: [],
@@ -539,7 +539,7 @@ function logCertificate(studentId, type){
   SchoolDB.save(db);
 }
 
-const CERT_TYPE_LABEL = { bonafide:'Bonafide Certificate', transfer:'Transfer Certificate', study:'Study Certificate' };
+const CERT_TYPE_LABEL = { attendance:'Attendance Certificate', bonafide:'Bonafide Certificate', conduct:'Conduct Certificate' };
 
 /* ---- Certificate Requests (student → class teacher approval → student download) ---- */
 function requestCertificate(studentId, type, note){
@@ -560,11 +560,15 @@ function requestCertificate(studentId, type, note){
 function getStudentCertificateRequests(studentId){
   return SchoolDB.get().certificateRequests.filter(r=>r.studentId===studentId);
 }
-function getPendingRequestsForTeacher(teacherId){
-  return SchoolDB.get().certificateRequests.filter(r=>r.teacherId===teacherId && r.status==='pending');
-}
 function getAllRequestsForTeacher(teacherId){
-  return SchoolDB.get().certificateRequests.filter(r=>r.teacherId===teacherId);
+  // Resolve by the CURRENT class-teacher assignment rather than the teacherId captured
+  // at request time, so a request still surfaces even if it was made before the class
+  // teacher was assigned, or the class teacher changed since.
+  const db = SchoolDB.get();
+  return db.certificateRequests.filter(r => db.assignments[r.classCode] === teacherId);
+}
+function getPendingRequestsForTeacher(teacherId){
+  return getAllRequestsForTeacher(teacherId).filter(r=>r.status==='pending');
 }
 function getApprovedCertificateRequests(){
   return SchoolDB.get().certificateRequests.filter(r=>r.status==='approved').sort((a,b)=> (b.decisionDate||'').localeCompare(a.decisionDate||''));
