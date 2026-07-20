@@ -101,11 +101,11 @@
   <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 stagger">
     <div class="pub-card reveal" style="--i:0"><div class="academic-num mb-2">6–8</div><div class="font-semibold mb-1" style="color:var(--pb)">Upper Primary</div><p class="text-sm text-slate-500">Foundational subjects across Tamil, English, Maths, Science &amp; Social Science.</p></div>
     <div class="pub-card reveal" style="--i:1"><div class="academic-num mb-2">9–10</div><div class="font-semibold mb-1" style="color:var(--pb)">Secondary</div><p class="text-sm text-slate-500">Board-aligned curriculum preparing students for the SSLC examination.</p></div>
-    <div class="pub-card reveal" style="--i:2"><div class="academic-num mb-2">11–12</div><div class="font-semibold mb-1" style="color:var(--pb)">Group I · Maths</div><p class="text-sm text-slate-500">Physics, Chemistry, Maths &amp; Computer Science / Biology stream.</p></div>
-    <div class="pub-card reveal" style="--i:3"><div class="academic-num mb-2">11–12</div><div class="font-semibold mb-1" style="color:var(--pb)">Group II · Biology</div><p class="text-sm text-slate-500">Physics, Chemistry, Biology stream for aspiring medical students.</p></div>
+    <div class="pub-card reveal" style="--i:2"><div class="academic-num mb-2">11–12</div><div class="font-semibold mb-1" style="color:var(--pb)">Group I · Bio-Maths</div><p class="text-sm text-slate-500">Tamil, English, Biology, Chemistry, Physics &amp; Maths.</p></div>
+    <div class="pub-card reveal" style="--i:3"><div class="academic-num mb-2">11–12</div><div class="font-semibold mb-1" style="color:var(--pb)">Group II · Computer Science</div><p class="text-sm text-slate-500">Tamil, English, Computer Science, Chemistry, Physics &amp; Maths.</p></div>
   </div>
 
-  <div class="mt-16 grid lg:grid-cols-2 gap-6 stagger" id="subject-cards">
+  <div class="mt-16 grid lg:grid-cols-3 gap-6 stagger" id="subject-cards">
     <div class="pub-card reveal" style="--i:0">
       <div class="pub-card-icon"><i data-lucide="book-open" class="w-5 h-5"></i></div>
       <div class="font-semibold mb-2" style="color:var(--pb)">Core Subjects — Classes 6 to 10</div>
@@ -113,8 +113,13 @@
     </div>
     <div class="pub-card reveal" style="--i:1">
       <div class="pub-card-icon"><i data-lucide="flask-conical" class="w-5 h-5"></i></div>
-      <div class="font-semibold mb-2" style="color:var(--pb)">Core Subjects — Classes 11 &amp; 12</div>
-      <div class="flex flex-wrap gap-2" id="subjects-higher"></div>
+      <div class="font-semibold mb-2" style="color:var(--pb)">Classes 11 &amp; 12 — Group I · Bio-Maths</div>
+      <div class="flex flex-wrap gap-2" id="subjects-group1"></div>
+    </div>
+    <div class="pub-card reveal" style="--i:2">
+      <div class="pub-card-icon"><i data-lucide="cpu" class="w-5 h-5"></i></div>
+      <div class="font-semibold mb-2" style="color:var(--pb)">Classes 11 &amp; 12 — Group II · Computer Science</div>
+      <div class="flex flex-wrap gap-2" id="subjects-group2"></div>
     </div>
   </div>
 
@@ -194,8 +199,9 @@ lucide.createIcons();
 function subjectChip(sub){
   return `<span class="text-xs font-medium px-3 py-1.5 rounded-full" style="background:var(--cream-2);color:var(--pb-3)">${escapeHtml(sub)}</span>`;
 }
-document.getElementById('subjects-lower').innerHTML = SUBJECTS_BY_GRADE(9).map(subjectChip).join('');
-document.getElementById('subjects-higher').innerHTML = SUBJECTS_BY_GRADE(11).map(subjectChip).join('');
+document.getElementById('subjects-lower').innerHTML = SUBJECTS_FOR_CLASS('9A').map(subjectChip).join('');
+document.getElementById('subjects-group1').innerHTML = SUBJECTS_FOR_CLASS('11G1').map(subjectChip).join('');
+document.getElementById('subjects-group2').innerHTML = SUBJECTS_FOR_CLASS('11G2').map(subjectChip).join('');
 
 const nav = document.getElementById('pub-nav');
 function onScroll(){

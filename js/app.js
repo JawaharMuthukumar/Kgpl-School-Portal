@@ -35,14 +35,15 @@ const CLASS_LIST = [
   { code:'9B', label:'9 – B', grade:9, section:'B' },
   { code:'10A', label:'10 – A', grade:10, section:'A' },
   { code:'10B', label:'10 – B', grade:10, section:'B' },
-  { code:'11G1', label:'11 · Group I', grade:11, section:'Group I', sub:'Maths' },
-  { code:'11G2', label:'11 · Group II', grade:11, section:'Group II', sub:'Biology' },
-  { code:'12G1', label:'12 · Group I', grade:12, section:'Group I', sub:'Maths' },
-  { code:'12G2', label:'12 · Group II', grade:12, section:'Group II', sub:'Biology' },
+  { code:'11G1', label:'11 · Group I', grade:11, section:'Group I', sub:'Bio-Maths' },
+  { code:'11G2', label:'11 · Group II', grade:11, section:'Group II', sub:'Computer Science' },
+  { code:'12G1', label:'12 · Group I', grade:12, section:'Group I', sub:'Bio-Maths' },
+  { code:'12G2', label:'12 · Group II', grade:12, section:'Group II', sub:'Computer Science' },
 ];
 
-const SUBJECTS_BY_GRADE = (grade) => {
-  if (grade >= 11) return ['Tamil','English','Maths','Physics','Chemistry'];
+const SUBJECTS_FOR_CLASS = (classCode) => {
+  if (classCode === '11G1' || classCode === '12G1') return ['Tamil','English','Biology','Chemistry','Physics','Maths'];
+  if (classCode === '11G2' || classCode === '12G2') return ['Tamil','English','Computer Science','Chemistry','Physics','Maths'];
   return ['Tamil','English','Maths','Science','Social Science'];
 };
 
@@ -152,8 +153,7 @@ function seed(){
   // Marks — term 1 for the seeded students
   let markId = 1;
   db.students.forEach(s => {
-    const grade = CLASS_LIST.find(c=>c.code===s.class).grade;
-    const subs = SUBJECTS_BY_GRADE(grade);
+    const subs = SUBJECTS_FOR_CLASS(s.class);
     const base = 60 + Math.floor(Math.random()*35);
     subs.forEach((sub, i) => {
       const score = Math.max(35, Math.min(100, base + Math.floor(Math.random()*15) - 7 - i));
