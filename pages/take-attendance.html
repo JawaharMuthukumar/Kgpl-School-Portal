@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Take Attendance — GHSS ERP</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link rel="stylesheet" href="../css/shared.css">
+<script>
+tailwind.config = { theme: { extend: {
+  colors:{ primary:'#0F4C81', secondary:'#2563EB', success:'#16A34A', warning:'#F59E0B', danger:'#DC2626', bg:'#F8FAFC', side:'#0F172A' },
+  fontFamily:{ sans:['Inter','sans-serif'] }
+}}}
+</script>
+<script src="../js/app.js"></script>
+</head>
+<body class="bg-bg">
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="w-10 h-10 rounded-xl2 bg-secondary flex items-center justify-center font-bold" style="border-radius:10px">GS</div>
+    <div><div class="text-white font-bold text-[15px] leading-tight">GHSS ERP</div><div class="text-[11px] text-slate-400">Teacher Portal</div></div>
+  </div>
+  <nav class="sidebar-nav">
+    <a class="sidebar-link" href="teacher-dashboard.html"><i data-lucide="layout-dashboard"></i>Dashboard</a>
+    <a class="sidebar-link active" href="take-attendance.html"><i data-lucide="calendar-check"></i>Take Attendance</a>
+    <a class="sidebar-link" href="result-analysis.html"><i data-lucide="pencil-line"></i>Enter Marks</a>
+    <div class="sidebar-section-label" id="my-class-label">My Class</div>
+    <a class="sidebar-link" href="student-profile.html"><i data-lucide="graduation-cap"></i>Class Students</a>
+    <a class="sidebar-link" href="teacher-add-student.html"><i data-lucide="user-round-plus"></i>Add Student</a>
+    <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
+    <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance Report</a>
+    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
+    <a class="sidebar-link" href="school-report.html"><i data-lucide="pie-chart"></i>Reports</a>
+    <a class="sidebar-link" href="gallery.html"><i data-lucide="images"></i>Gallery</a>
+  </nav>
+  <div class="sidebar-footer"><a href="gateway.html" class="sidebar-link" onclick="logout();return false;"><i data-lucide="log-out"></i>Log Out</a></div>
+</aside>
+
+<div class="main-content">
+  <header class="topbar">
+    <div class="flex items-center gap-4">
+      <button class="lg:hidden btn-icon btn-ghost border border-slate-200" onclick="document.getElementById('sidebar').classList.toggle('open')"><i data-lucide="menu" class="w-5 h-5"></i></button>
+      <div class="breadcrumb"><span class="current">Take Attendance</span></div>
+    </div>
+    <div class="flex items-center gap-2.5"><div class="avatar" id="user-avatar">U</div></div>
+  </header>
+
+  <main class="p-7 max-w-[1440px]">
+
+    <div id="no-class-view" class="hidden card p-14 text-center max-w-xl">
+      <i data-lucide="calendar-x" class="w-10 h-10 mx-auto mb-4 text-slate-300"></i>
+      <div class="font-semibold text-slate-500">You are not assigned as a Class Teacher yet.</div>
+      <p class="text-sm text-slate-400 mt-1.5">Only a Class Teacher can take attendance. Ask the Admin to assign you to a class.</p>
+    </div>
+
+    <div id="attendance-view" class="hidden">
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+        <div><h1 class="text-h1">Take Attendance</h1><p class="text-body mt-1" id="page-sub">—</p></div>
+        <div class="field-group" style="width:200px">
+          <input type="date" class="field-input" id="att-date">
+          <label class="field-label">Date</label>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 mb-7">
+        <div class="flex items-center gap-2" id="session-toggle"></div>
+        <span class="text-caption" id="session-status"></span>
+      </div>
+
+      <div class="grid sm:grid-cols-3 gap-5 mb-6">
+        <div class="stat-card"><div class="text-caption mb-1">Total Students</div><div class="text-2xl font-extrabold" id="s-total">—</div></div>
+        <div class="stat-card"><div class="text-caption mb-1">Present</div><div class="text-2xl font-extrabold text-success" id="s-present">—</div></div>
+        <div class="stat-card"><div class="text-caption mb-1">Absent</div><div class="text-2xl font-extrabold text-danger" id="s-absent">—</div></div>
+      </div>
+
+      <div class="card p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+          <div class="font-semibold text-sm" style="color:var(--text-900)" id="rows-title">Mark each student — defaults to Present</div>
+          <div class="flex gap-2.5">
+            <button class="btn btn-ghost" id="mark-all-present"><i data-lucide="check-check" class="w-4 h-4"></i>Mark All Present</button>
+            <button class="btn btn-primary" id="save-btn"><i data-lucide="check" class="w-4 h-4"></i>Save Attendance</button>
+          </div>
+        </div>
+        <div id="att-rows" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+lucide.createIcons();
+const teacher = Session.requireRole('teacher');
+if (teacher){
+  document.getElementById('user-avatar').textContent = teacher.initials || initials(teacher.name);
+  const db = SchoolDB.get();
+  const teacherRec = db.teachers.find(t => t.id === teacher.id);
+  const assignedClass = teacherRec ? teacherRec.assignedClass : null;
+
+  if (!assignedClass){
+    document.getElementById('no-class-view').classList.remove('hidden');
+  } else {
+    document.getElementById('attendance-view').classList.remove('hidden');
+    document.getElementById('my-class-label').textContent = 'My Class · ' + classLabel(assignedClass).replace('Class ','');
+    document.getElementById('page-sub').textContent = 'Class ' + classLabel(assignedClass).replace('Class ','') + ' — mark who was present or absent, morning and afternoon.';
+
+    const students = getStudentsByClass(assignedClass);
+    const dateInput = document.getElementById('att-date');
+    dateInput.value = new Date().toISOString().slice(0,10);
+
+    let currentSession = ATTENDANCE_SESSIONS[0].key;
+    let statusMap = {};
+
+    const sessionToggle = document.getElementById('session-toggle');
+    function renderSessionToggle(){
+      sessionToggle.innerHTML = ATTENDANCE_SESSIONS.map(sess => `
+        <button type="button" class="type-toggle-btn${sess.key===currentSession?' active':''}" data-session="${sess.key}" onclick="setSession('${sess.key}')"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${sess.label}</button>`).join('');
+      lucide.createIcons();
+    }
+
+    function updateCounts(){
+      const total = students.length;
+      const present = students.filter(s => statusMap[s.id] === 'present').length;
+      document.getElementById('s-total').textContent = total;
+      document.getElementById('s-present').textContent = present;
+      document.getElementById('s-absent').textContent = total - present;
+    }
+
+    function updateSessionStatus(){
+      const existing = getAttendanceForClassDate(assignedClass, dateInput.value);
+      const marked = ATTENDANCE_SESSIONS.filter(sess => existing && existing[sess.key]);
+      document.getElementById('session-status').textContent = marked.length
+        ? 'Already marked for ' + marked.map(s=>s.label.split(' · ')[0]).join(' & ') + ' on this date'
+        : 'Not marked yet for this date';
+      const sessLabel = ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label;
+      document.getElementById('rows-title').textContent = `Mark each student — ${sessLabel} — defaults to Present`;
+    }
+
+    function renderRows(){
+      document.getElementById('att-rows').innerHTML = students.map(s => `
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200">
+          <div class="flex items-center gap-3">
+            <div class="avatar" style="width:32px;height:32px;font-size:11px">${initials(s.name)}</div>
+            <div><div class="font-semibold text-sm">${escapeHtml(s.name)}</div><div class="text-caption">${s.regno}</div></div>
+          </div>
+          <div class="flex gap-2">
+            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="present" onclick="setStatus('${s.id}','present')" style="${statusMap[s.id]==='present'?'background:var(--success);border-color:var(--success);color:#fff':''}"><i data-lucide="check" class="w-3.5 h-3.5"></i>Present</button>
+            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="absent" onclick="setStatus('${s.id}','absent')" style="${statusMap[s.id]==='absent'?'background:var(--danger);border-color:var(--danger);color:#fff':''}"><i data-lucide="x" class="w-3.5 h-3.5"></i>Absent</button>
+          </div>
+        </div>`).join('') || `<p class="text-caption text-center py-8">No students in this class yet.</p>`;
+      lucide.createIcons();
+      updateCounts();
+    }
+
+    window.setStatus = function(studentId, status){
+      statusMap[studentId] = status;
+      renderRows();
+    };
+
+    function loadForSession(){
+      const existing = getAttendanceForClassDate(assignedClass, dateInput.value);
+      const sessionRecords = existing ? existing[currentSession] : null;
+      statusMap = {};
+      students.forEach(s => { statusMap[s.id] = sessionRecords && sessionRecords[s.id] ? sessionRecords[s.id] : 'present'; });
+      updateSessionStatus();
+      renderRows();
+    }
+
+    window.setSession = function(sessionKey){
+      currentSession = sessionKey;
+      renderSessionToggle();
+      loadForSession();
+    };
+
+    renderSessionToggle();
+    dateInput.addEventListener('change', loadForSession);
+    loadForSession();
+
+    document.getElementById('mark-all-present').addEventListener('click', () => {
+      students.forEach(s => { statusMap[s.id] = 'present'; });
+      renderRows();
+    });
+
+    document.getElementById('save-btn').addEventListener('click', () => {
+      markAttendance(assignedClass, dateInput.value, currentSession, statusMap, teacher.id);
+      updateSessionStatus();
+      alert(`${ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label} attendance saved for ${dateInput.value}`);
+    });
+  }
+}
+</script>
+</body>
+</html>
