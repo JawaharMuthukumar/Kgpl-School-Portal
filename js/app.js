@@ -6,7 +6,7 @@
    across page loads / logins.
    ============================================================ */
 
-const DB_KEY = 'ghss_db_v3';
+const DB_KEY = 'ghss_db_v5';
 const SESSION_KEY = 'ghss_session_v2';
 
 const SCHOOL = {
@@ -85,7 +85,7 @@ function seed(){
   const db = {
     meta: { regCounter: 1, employeeCounter: 101 },
     admins: [
-      { staffId:'GHSS-HM-001', password:'Admin@123', name:'C.Martin Devesagayam', role:'Headmaster', initials:'CD' }
+      { staffId:'GHSS-HM-001', password:'admin', name:'C.Martin Devesagayam', role:'Headmaster', initials:'CD' }
     ],
     teachers: [],
     students: [],
@@ -95,14 +95,15 @@ function seed(){
     gallery: [],
     teacherTimetable: {}, // teacherId -> [6 days][8 periods] of "Class · Subject" strings, set by Admin
     classTimetable: {},   // classCode -> [6 days][8 periods] of "Subject — Teacher" strings, set by the Class Teacher
-    attendance: [],        // {id, classCode, date, records:{studentId:'present'|'absent'}, markedBy, markedAt} — one entry per class per day, added by the Class Teacher
+    attendance: [],        // {id, classCode, month:'YYYY-MM', totalDays, records:{studentId:presentDays}, locked, markedBy, markedAt} — one entry per class per month, added by the Class Teacher
     notices: [
       { id:'n1', title:'Term 1 Examinations Timetable Released', date:'2026-07-10', body:'Term 1 examinations for classes 6-12 will commence from 3rd August 2026. The detailed timetable has been shared with class teachers.' },
       { id:'n2', title:'Independence Day Celebration', date:'2026-08-15', body:'All students are requested to assemble at the school ground by 7:30 AM in full uniform for the flag hoisting ceremony.' },
       { id:'n3', title:'Admissions Open for 2026-27', date:'2026-06-01', body:'Admissions for Class 6 and Class 11 are now open. Parents may contact the school office with the required documents.' },
     ],
     certificatesIssued: [],
-    certificateRequests: [] // {id, studentId, classCode, teacherId, type, note, status:'pending'|'approved'|'rejected', requestDate, decisionDate, decisionBy, downloadedAt}
+    certificateRequests: [], // {id, studentId, classCode, teacherId, type, note, status:'pending'|'approved'|'rejected', requestDate, decisionDate, decisionBy, downloadedAt}
+    complaints: [] // {id, studentId, messages:[{from:'student'|'admin', text, at}], unreadForAdmin, unreadForStudent, updatedAt} — one thread per student, admin-only
   };
 
   // Teachers
@@ -112,7 +113,7 @@ function seed(){
       employeeId: `GHSS/T/${100+i+1}`,
       name: t.name, subject: t.subject, initials: t.initials, color: t.color,
       phone: `98${(400000000 + i*137).toString().slice(0,8)}`,
-      password: 'Teach@123',
+      password: 'teacher',
       assignedClass: null
     });
   });
@@ -135,7 +136,7 @@ function seed(){
     db.students.push({
       id: 'S'+regCounter, regno, name: `${first} ${last}`, class: cls, gender,
       dob:'', bloodGroup:'', admissionNo: String(1000+regCounter), emisNo:'', umisNo:'',
-      father:'', mother:'', parentPhone: phone, password: phone, address:'', photo:null
+      father:'', mother:'', parentPhone: phone, password: 'student', address:'', photo:null
     });
     regCounter++;
   }
@@ -190,12 +191,7 @@ const SchoolDB = {
     if (!db.teacherTimetable){ db.teacherTimetable = {}; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     if (!db.classTimetable){ db.classTimetable = {}; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     if (!Array.isArray(db.attendance)){ db.attendance = []; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
-    else {
-      // migration: older attendance records pre-date per-session locking
-      let lockMigrated = false;
-      db.attendance.forEach(a => { if (!a.lockedSessions){ a.lockedSessions = { morning:false, afternoon:false }; lockMigrated = true; } });
-      if (lockMigrated) localStorage.setItem(DB_KEY, JSON.stringify(db));
-    }
+    if (!Array.isArray(db.complaints)){ db.complaints = []; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     return db;
   },
   save(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); },
@@ -246,7 +242,7 @@ function addTeacher({ name, subject, phone }){
   const db = SchoolDB.get();
   const n = db.meta.employeeCounter++;
   const employeeId = `GHSS/T/${n}`;
-  const password = 'Teach@' + (100 + Math.floor(Math.random()*900));
+  const password = 'teacher';
   const palette = ['#0F4C81','#2563EB','#16A34A','#DC2626','#F59E0B'];
   const initials = name.split(' ').filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase();
   const teacher = { id:'T'+Date.now(), employeeId, name, subject, phone, initials, color: palette[db.teachers.length % palette.length], password, assignedClass:null };
@@ -274,7 +270,7 @@ function addStudent(data){
     bloodGroup: data.bloodGroup||'', admissionNo: data.admissionNo||String(1000+n),
     emisNo: data.emisNo||'', umisNo: data.umisNo||'',
     father: data.father||'', mother: data.mother||'', parentPhone: data.parentPhone||'',
-    password: data.parentPhone||'', address: data.address||'', photo: data.photo||null
+    password: 'student', address: data.address||'', photo: data.photo||null
   };
   db.students.push(student);
   SchoolDB.save(db);
@@ -427,77 +423,98 @@ function setClassTimetable(classCode, grid){
 }
 
 /* ---------------- Attendance ---------------- */
-/* Two sessions per day — Morning (9:30 AM) and Afternoon (1:30 PM). One record per class per date,
-   holding both sessions' {studentId:'present'|'absent'} maps. Marking a session again overwrites just that session. */
-const ATTENDANCE_SESSIONS = [
-  { key:'morning', label:'Morning · 9:30 AM' },
-  { key:'afternoon', label:'Afternoon · 1:30 PM' }
-];
-function markAttendance(classCode, date, session, records, markedBy){
+/* Monthly attendance — the Class Teacher picks a month, enters the total working days for that
+   month once, then enters each student's present-day count; absent days are total - present.
+   One record per class per month ('YYYY-MM'). Saving locks it; only the Admin can unlock it. */
+function monthLabel(ym){
+  if (!ym) return '';
+  const [y,m] = ym.split('-').map(Number);
+  return new Date(y, m-1, 1).toLocaleString('en-US', { month:'long', year:'numeric' });
+}
+function markMonthlyAttendance(classCode, month, totalDays, records, markedBy){
   const db = SchoolDB.get();
-  const existing = db.attendance.find(a => a.classCode===classCode && a.date===date);
+  const existing = db.attendance.find(a => a.classCode===classCode && a.month===month);
   if (existing){
-    existing[session] = records;
+    existing.totalDays = totalDays;
+    existing.records = records;
     existing.markedBy = markedBy || null;
     existing.markedAt = new Date().toISOString();
-    existing.lockedSessions[session] = true;
+    existing.locked = true;
   } else {
-    const rec = { id:'AT'+Date.now(), classCode, date, morning:null, afternoon:null, lockedSessions:{ morning:false, afternoon:false }, markedBy: markedBy || null, markedAt: new Date().toISOString() };
-    rec[session] = records;
-    rec.lockedSessions[session] = true;
-    db.attendance.unshift(rec);
+    db.attendance.unshift({ id:'AT'+Date.now(), classCode, month, totalDays, records, locked:true, markedBy: markedBy || null, markedAt: new Date().toISOString() });
   }
   SchoolDB.save(db);
 }
-function getAttendanceForClassDate(classCode, date){
-  return SchoolDB.get().attendance.find(a => a.classCode===classCode && a.date===date) || null;
+function getMonthlyAttendance(classCode, month){
+  return SchoolDB.get().attendance.find(a => a.classCode===classCode && a.month===month) || null;
 }
-/* Once a session is saved via markAttendance it locks automatically; only unlockAttendanceSession (Admin) can reopen it. */
-function isSessionLocked(classCode, date, session){
-  const rec = getAttendanceForClassDate(classCode, date);
-  return !!(rec && rec.lockedSessions && rec.lockedSessions[session]);
+/* Once a month is saved via markMonthlyAttendance it locks automatically; only unlockMonthlyAttendance (Admin) can reopen it. */
+function isMonthLocked(classCode, month){
+  const rec = getMonthlyAttendance(classCode, month);
+  return !!(rec && rec.locked);
 }
-function unlockAttendanceSession(classCode, date, session){
+function unlockMonthlyAttendance(classCode, month){
   const db = SchoolDB.get();
-  const rec = db.attendance.find(a => a.classCode===classCode && a.date===date);
+  const rec = db.attendance.find(a => a.classCode===classCode && a.month===month);
   if (!rec) return;
-  rec.lockedSessions[session] = false;
+  rec.locked = false;
   SchoolDB.save(db);
 }
-function getAttendanceDatesForClass(classCode){
-  return SchoolDB.get().attendance.filter(a=>a.classCode===classCode).sort((a,b)=>b.date.localeCompare(a.date));
+function getAttendanceMonthsForClass(classCode){
+  return SchoolDB.get().attendance.filter(a=>a.classCode===classCode).sort((a,b)=>b.month.localeCompare(a.month));
 }
 function studentAttendanceStats(studentId){
   const db = SchoolDB.get();
   const s = db.students.find(x=>x.id===studentId);
-  if (!s) return { totalDays:0, totalSessions:0, presentSessions:0, pct:null };
-  const dayRecords = db.attendance.filter(a => a.classCode===s.class && (
-    (a.morning && Object.prototype.hasOwnProperty.call(a.morning, studentId)) ||
-    (a.afternoon && Object.prototype.hasOwnProperty.call(a.afternoon, studentId))
-  ));
-  let totalSessions = 0, presentSessions = 0;
-  dayRecords.forEach(a => {
-    ATTENDANCE_SESSIONS.forEach(({key}) => {
-      if (a[key] && Object.prototype.hasOwnProperty.call(a[key], studentId)){
-        totalSessions++;
-        if (a[key][studentId] === 'present') presentSessions++;
-      }
-    });
-  });
-  return { totalDays: dayRecords.length, totalSessions, presentSessions, pct: totalSessions ? (presentSessions/totalSessions*100) : null };
+  if (!s) return { totalMonths:0, totalDays:0, presentDays:0, pct:null };
+  const monthRecords = db.attendance.filter(a => a.classCode===s.class && a.records && Object.prototype.hasOwnProperty.call(a.records, studentId));
+  let totalDays = 0, presentDays = 0;
+  monthRecords.forEach(a => { totalDays += a.totalDays; presentDays += a.records[studentId]; });
+  return { totalMonths: monthRecords.length, totalDays, presentDays, pct: totalDays ? (presentDays/totalDays*100) : null };
 }
 function classAttendanceStats(classCode){
   const db = SchoolDB.get();
   const students = db.students.filter(s=>s.class===classCode).sort((a,b)=>a.name.localeCompare(b.name));
   const rows = students.map(s => ({ student:s, ...studentAttendanceStats(s.id) }));
-  const graded = rows.filter(r=>r.totalSessions>0);
+  const graded = rows.filter(r=>r.totalDays>0);
   const avgPct = graded.length ? graded.reduce((a,r)=>a+r.pct,0)/graded.length : null;
-  return { totalDaysMarked: getAttendanceDatesForClass(classCode).length, avgPct, rows };
+  return { totalMonthsMarked: getAttendanceMonthsForClass(classCode).length, avgPct, rows };
 }
 function schoolAttendanceReport(){
   return CLASS_LIST.map(c => {
     const stats = classAttendanceStats(c.code);
-    return { code:c.code, label:c.label, totalDaysMarked: stats.totalDaysMarked, avgPct: stats.avgPct, studentCount: stats.rows.length };
+    return { code:c.code, label:c.label, totalMonthsMarked: stats.totalMonthsMarked, avgPct: stats.avgPct, studentCount: stats.rows.length };
+  });
+}
+/* Most recent month that has an attendance record — for a given class, or across the whole school when classCode is omitted. */
+function getLatestAttendanceMonth(classCode){
+  const db = SchoolDB.get();
+  const recs = classCode ? db.attendance.filter(a=>a.classCode===classCode) : db.attendance;
+  if (!recs.length) return null;
+  return recs.reduce((max,a) => (!max || a.month > max) ? a.month : max, null);
+}
+/* Present/absent per student for one specific class+month (not cumulative) — powers the "Monthly" attendance report view. */
+function classMonthlyAttendance(classCode, month){
+  const db = SchoolDB.get();
+  const students = db.students.filter(s=>s.class===classCode).sort((a,b)=>a.name.localeCompare(b.name));
+  const rec = getMonthlyAttendance(classCode, month);
+  const totalDays = rec ? rec.totalDays : null;
+  const rows = students.map(s => {
+    const present = rec && rec.records && rec.records[s.id]!==undefined ? rec.records[s.id] : null;
+    const absent = (totalDays!=null && present!=null) ? totalDays - present : null;
+    const pct = (totalDays && present!=null) ? (present/totalDays*100) : null;
+    return { student:s, present, absent, pct };
+  });
+  const graded = rows.filter(r=>r.pct!==null);
+  const avgPct = graded.length ? graded.reduce((a,r)=>a+r.pct,0)/graded.length : null;
+  return { totalDays, rows, avgPct, marked: !!rec };
+}
+function schoolMonthlyAttendanceReport(month){
+  return CLASS_LIST.map(c => {
+    const stats = classMonthlyAttendance(c.code, month);
+    const presentTotal = stats.rows.reduce((a,r)=>a + (r.present||0), 0);
+    const absentTotal = stats.rows.reduce((a,r)=>a + (r.absent||0), 0);
+    return { code:c.code, label:c.label, studentCount: stats.rows.length, totalDays: stats.totalDays, presentTotal, absentTotal, avgPct: stats.avgPct, marked: stats.marked };
   });
 }
 
@@ -591,6 +608,34 @@ function markCertificateDownloaded(requestId){
   const req = db.certificateRequests.find(r=>r.id===requestId);
   if (!req) return;
   req.downloadedAt = new Date().toISOString();
+  SchoolDB.save(db);
+}
+
+/* ---- Complaints / Direct Messages (student -> Admin only; teachers never see these) ---- */
+function sendComplaintMessage(studentId, from, text){
+  const db = SchoolDB.get();
+  let t = db.complaints.find(c=>c.studentId===studentId);
+  if (!t){
+    t = { id:'CX'+Date.now(), studentId, messages:[], unreadForAdmin:false, unreadForStudent:false, updatedAt:new Date().toISOString() };
+    db.complaints.unshift(t);
+  }
+  t.messages.push({ from, text, at:new Date().toISOString() });
+  t.updatedAt = new Date().toISOString();
+  if (from === 'student') t.unreadForAdmin = true; else t.unreadForStudent = true;
+  SchoolDB.save(db);
+  return t;
+}
+function getComplaintThread(studentId){
+  return SchoolDB.get().complaints.find(c=>c.studentId===studentId) || null;
+}
+function getAllComplaintThreads(){
+  return SchoolDB.get().complaints.slice().sort((a,b)=> b.updatedAt.localeCompare(a.updatedAt));
+}
+function markComplaintRead(studentId, forRole){
+  const db = SchoolDB.get();
+  const t = db.complaints.find(c=>c.studentId===studentId);
+  if (!t) return;
+  if (forRole === 'admin') t.unreadForAdmin = false; else t.unreadForStudent = false;
   SchoolDB.save(db);
 }
 

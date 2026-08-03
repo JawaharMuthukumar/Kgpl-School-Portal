@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js?v=7"></script>
 </head>
 <body class="bg-bg">
 
@@ -58,28 +58,33 @@ tailwind.config = { theme: { extend: {
     <div id="attendance-view" class="hidden">
       <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
         <div><h1 class="text-h1">Take Attendance</h1><p class="text-body mt-1" id="page-sub">—</p></div>
-        <div class="field-group" style="width:200px">
-          <input type="date" class="field-input" id="att-date">
-          <label class="field-label">Date</label>
+        <div class="flex items-end gap-3">
+          <div class="field-group" style="width:170px">
+            <input type="month" class="field-input" id="att-month">
+            <label class="field-label">Month</label>
+          </div>
+          <div class="field-group" style="width:170px">
+            <input type="number" class="field-input" id="total-days" min="1" max="31" placeholder=" ">
+            <label class="field-label">Total Working Days</label>
+          </div>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-3 mb-7">
-        <div class="flex items-center gap-2" id="session-toggle"></div>
-        <span class="text-caption" id="session-status"></span>
+        <span class="text-caption" id="month-status"></span>
       </div>
 
       <div class="grid sm:grid-cols-3 gap-5 mb-6">
         <div class="stat-card"><div class="text-caption mb-1">Total Students</div><div class="text-2xl font-extrabold" id="s-total">—</div></div>
-        <div class="stat-card"><div class="text-caption mb-1">Present</div><div class="text-2xl font-extrabold text-success" id="s-present">—</div></div>
-        <div class="stat-card"><div class="text-caption mb-1">Absent</div><div class="text-2xl font-extrabold text-danger" id="s-absent">—</div></div>
+        <div class="stat-card"><div class="text-caption mb-1">Total Working Days</div><div class="text-2xl font-extrabold" id="s-days">—</div></div>
+        <div class="stat-card"><div class="text-caption mb-1">Class Average Attendance</div><div class="text-2xl font-extrabold text-success" id="s-avg">—</div></div>
       </div>
 
       <div class="card p-6">
         <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
-          <div class="font-semibold text-sm" style="color:var(--text-900)" id="rows-title">Mark each student — defaults to Present</div>
+          <div class="font-semibold text-sm" style="color:var(--text-900)" id="rows-title">Enter present days for each student</div>
           <div class="flex gap-2.5" id="rows-actions">
-            <button class="btn btn-ghost" id="mark-all-present"><i data-lucide="check-check" class="w-4 h-4"></i>Mark All Present</button>
+            <button class="btn btn-ghost" id="mark-all-present"><i data-lucide="check-check" class="w-4 h-4"></i>Mark All Present (Full Month)</button>
             <button class="btn btn-primary" id="save-btn"><i data-lucide="check" class="w-4 h-4"></i>Save Attendance</button>
           </div>
         </div>
@@ -104,107 +109,154 @@ if (teacher){
   } else {
     document.getElementById('attendance-view').classList.remove('hidden');
     document.getElementById('my-class-label').textContent = 'My Class · ' + classLabel(assignedClass).replace('Class ','');
-    document.getElementById('page-sub').textContent = 'Class ' + classLabel(assignedClass).replace('Class ','') + ' — mark who was present or absent, morning and afternoon.';
+    document.getElementById('page-sub').textContent = 'Class ' + classLabel(assignedClass).replace('Class ','') + ' — enter total working days and each student\'s present days for the month.';
 
     const students = getStudentsByClass(assignedClass);
-    const dateInput = document.getElementById('att-date');
-    dateInput.value = new Date().toISOString().slice(0,10);
+    const monthInput = document.getElementById('att-month');
+    const totalDaysInput = document.getElementById('total-days');
+    monthInput.value = new Date().toISOString().slice(0,7);
 
-    let currentSession = ATTENDANCE_SESSIONS[0].key;
-    let statusMap = {};
-    let sessionLocked = false;
+    let presentMap = {};
+    let monthLocked = false;
 
-    const sessionToggle = document.getElementById('session-toggle');
-    function renderSessionToggle(){
-      sessionToggle.innerHTML = ATTENDANCE_SESSIONS.map(sess => `
-        <button type="button" class="type-toggle-btn${sess.key===currentSession?' active':''}" data-session="${sess.key}" onclick="setSession('${sess.key}')"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${sess.label}</button>`).join('');
-      lucide.createIcons();
+    function currentTotalDays(){
+      return totalDaysInput.value ? Number(totalDaysInput.value) : null;
     }
 
-    function updateCounts(){
-      const total = students.length;
-      const present = students.filter(s => statusMap[s.id] === 'present').length;
-      document.getElementById('s-total').textContent = total;
-      document.getElementById('s-present').textContent = present;
-      document.getElementById('s-absent').textContent = total - present;
+    function computeAbsent(present, days){
+      if (days==null || present==null || present==='') return '—';
+      return Math.max(0, days - Number(present));
     }
 
-    function updateSessionStatus(){
-      const existing = getAttendanceForClassDate(assignedClass, dateInput.value);
-      const marked = ATTENDANCE_SESSIONS.filter(sess => existing && existing[sess.key]);
-      const sessLabel = ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label;
-      document.getElementById('session-status').textContent = sessionLocked
-        ? '🔒 ' + sessLabel.split(' · ')[0] + ' attendance submitted and locked. Ask the Admin to unlock it to make changes.'
-        : (marked.length
-          ? 'Already marked for ' + marked.map(s=>s.label.split(' · ')[0]).join(' & ') + ' on this date'
-          : 'Not marked yet for this date');
-      document.getElementById('rows-title').textContent = sessionLocked
-        ? `Mark each student — ${sessLabel} — locked`
-        : `Mark each student — ${sessLabel} — defaults to Present`;
-      document.getElementById('rows-actions').classList.toggle('hidden', sessionLocked);
+    function updateStats(){
+      const days = currentTotalDays();
+      document.getElementById('s-total').textContent = students.length;
+      document.getElementById('s-days').textContent = days!=null ? days : '—';
+      if (days){
+        const pcts = students.map(s => presentMap[s.id]!=null ? (presentMap[s.id]/days*100) : null).filter(x=>x!==null);
+        const avg = pcts.length ? pcts.reduce((a,b)=>a+b,0)/pcts.length : null;
+        document.getElementById('s-avg').textContent = avg!==null ? avg.toFixed(1)+'%' : '—';
+      } else {
+        document.getElementById('s-avg').textContent = '—';
+      }
+    }
+
+    function updateMonthStatus(){
+      const existing = getMonthlyAttendance(assignedClass, monthInput.value);
+      monthLocked = isMonthLocked(assignedClass, monthInput.value);
+      document.getElementById('month-status').textContent = monthLocked
+        ? '🔒 Attendance submitted and locked for ' + monthLabel(monthInput.value) + '. Ask the Admin to unlock it to make changes.'
+        : (existing ? 'Already marked for ' + monthLabel(monthInput.value) + ' — review or correct below.' : 'Not marked yet for ' + monthLabel(monthInput.value) + '.');
+      document.getElementById('rows-title').textContent = monthLocked ? 'Present days per student — locked' : 'Enter present days for each student';
+      document.getElementById('rows-actions').classList.toggle('hidden', monthLocked);
+      totalDaysInput.disabled = monthLocked;
     }
 
     function renderRows(){
-      document.getElementById('att-rows').innerHTML = students.map(s => `
-        <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200${sessionLocked?' opacity-60':''}">
+      const days = currentTotalDays();
+      document.getElementById('att-rows').innerHTML = students.map(s => {
+        const p = presentMap[s.id];
+        return `
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200${monthLocked?' opacity-60':''}">
           <div class="flex items-center gap-3">
             <div class="avatar" style="width:32px;height:32px;font-size:11px">${initials(s.name)}</div>
             <div><div class="font-semibold text-sm">${escapeHtml(s.name)}</div><div class="text-caption">${s.regno}</div></div>
           </div>
-          <div class="flex gap-2">
-            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="present" ${sessionLocked?'disabled':`onclick="setStatus('${s.id}','present')"`} style="${statusMap[s.id]==='present'?'background:var(--success);border-color:var(--success);color:#fff':''}"><i data-lucide="check" class="w-3.5 h-3.5"></i>Present</button>
-            <button class="type-toggle-btn att-btn" data-id="${s.id}" data-status="absent" ${sessionLocked?'disabled':`onclick="setStatus('${s.id}','absent')"`} style="${statusMap[s.id]==='absent'?'background:var(--danger);border-color:var(--danger);color:#fff':''}"><i data-lucide="x" class="w-3.5 h-3.5"></i>Absent</button>
+          <div class="flex items-center gap-5">
+            <div class="text-center">
+              <div class="text-caption mb-1">Present Days</div>
+              <input type="number" class="field-input att-present-input" style="padding:6px 10px;width:80px;text-align:center" min="0" max="${days!=null?days:31}" data-id="${s.id}" value="${p!=null?p:''}" ${monthLocked?'disabled':''}>
+            </div>
+            <div class="text-center" style="min-width:60px">
+              <div class="text-caption mb-1">Absent</div>
+              <div class="font-bold text-danger att-absent" data-id="${s.id}">${computeAbsent(p, days)}</div>
+            </div>
           </div>
-        </div>`).join('') || `<p class="text-caption text-center py-8">No students in this class yet.</p>`;
-      lucide.createIcons();
-      updateCounts();
+        </div>`;
+      }).join('') || `<p class="text-caption text-center py-8">No students in this class yet.</p>`;
+      updateStats();
     }
 
-    window.setStatus = function(studentId, status){
-      if (sessionLocked) return;
-      statusMap[studentId] = status;
-      renderRows();
-    };
-
-    function loadForSession(){
-      const existing = getAttendanceForClassDate(assignedClass, dateInput.value);
-      const sessionRecords = existing ? existing[currentSession] : null;
-      sessionLocked = isSessionLocked(assignedClass, dateInput.value, currentSession);
-      statusMap = {};
-      if (sessionRecords){
-        students.forEach(s => { statusMap[s.id] = sessionRecords[s.id] || 'present'; });
-      } else if (currentSession === 'afternoon' && existing && existing.morning){
-        // Carry the morning session's marks forward as the afternoon starting point.
-        students.forEach(s => { statusMap[s.id] = existing.morning[s.id] || 'present'; });
+    function loadForMonth(){
+      const existing = getMonthlyAttendance(assignedClass, monthInput.value);
+      presentMap = {};
+      if (existing){
+        totalDaysInput.value = existing.totalDays;
+        students.forEach(s => { presentMap[s.id] = existing.records[s.id] !== undefined ? existing.records[s.id] : null; });
       } else {
-        students.forEach(s => { statusMap[s.id] = 'present'; });
+        totalDaysInput.value = '';
+        students.forEach(s => { presentMap[s.id] = null; });
       }
-      updateSessionStatus();
+      updateMonthStatus();
       renderRows();
     }
 
-    window.setSession = function(sessionKey){
-      currentSession = sessionKey;
-      renderSessionToggle();
-      loadForSession();
-    };
+    monthInput.addEventListener('change', loadForMonth);
+    loadForMonth();
 
-    renderSessionToggle();
-    dateInput.addEventListener('change', loadForSession);
-    loadForSession();
+    document.getElementById('att-rows').addEventListener('input', (e) => {
+      if (!e.target.classList.contains('att-present-input')) return;
+      const id = e.target.dataset.id;
+      const days = currentTotalDays();
+      let val = e.target.value;
+      if (val !== '' && days!=null && Number(val) > days){
+        val = String(days);
+        e.target.value = val;
+      }
+      if (val !== '' && Number(val) < 0){
+        val = '0';
+        e.target.value = val;
+      }
+      presentMap[id] = val === '' ? null : Number(val);
+      const absentEl = document.querySelector(`.att-absent[data-id="${id}"]`);
+      if (absentEl) absentEl.textContent = computeAbsent(presentMap[id], days);
+      updateStats();
+    });
+
+    totalDaysInput.addEventListener('input', () => {
+      if (monthLocked) return;
+      let days = currentTotalDays();
+      if (days!=null && days > 31){ days = 31; totalDaysInput.value = 31; }
+      document.querySelectorAll('.att-present-input').forEach(inp => {
+        inp.max = days!=null ? days : 31;
+        if (days!=null && inp.value !== '' && Number(inp.value) > days){
+          inp.value = days;
+          presentMap[inp.dataset.id] = days;
+        }
+      });
+      students.forEach(s => {
+        const absentEl = document.querySelector(`.att-absent[data-id="${s.id}"]`);
+        if (absentEl) absentEl.textContent = computeAbsent(presentMap[s.id], days);
+      });
+      updateStats();
+    });
 
     document.getElementById('mark-all-present').addEventListener('click', () => {
-      if (sessionLocked) return;
-      students.forEach(s => { statusMap[s.id] = 'present'; });
+      if (monthLocked) return;
+      const days = currentTotalDays();
+      if (!days || days<1){ alert('Enter Total Working Days for the month first.'); return; }
+      students.forEach(s => { presentMap[s.id] = days; });
       renderRows();
     });
 
     document.getElementById('save-btn').addEventListener('click', () => {
-      if (sessionLocked) return;
-      const savedLabel = ATTENDANCE_SESSIONS.find(s=>s.key===currentSession).label;
-      markAttendance(assignedClass, dateInput.value, currentSession, statusMap, teacher.id);
-      loadForSession();
-      alert(`${savedLabel} attendance saved for ${dateInput.value}. It is now locked and cannot be edited.`);
+      if (monthLocked) return;
+      const days = currentTotalDays();
+      if (!days || days<1){ alert('Enter Total Working Days for the month before saving.'); return; }
+      const inputs = document.querySelectorAll('.att-present-input');
+      const records = {};
+      let missing = false;
+      inputs.forEach(inp => {
+        if (inp.value === ''){ missing = true; return; }
+        let v = Number(inp.value);
+        if (v > days) v = days;
+        if (v < 0) v = 0;
+        records[inp.dataset.id] = v;
+      });
+      if (missing){ alert('Enter present days for every student before saving.'); return; }
+      markMonthlyAttendance(assignedClass, monthInput.value, days, records, teacher.id);
+      loadForMonth();
+      alert(`Attendance saved for ${monthLabel(monthInput.value)}. It is now locked and cannot be edited.`);
     });
   }
 }

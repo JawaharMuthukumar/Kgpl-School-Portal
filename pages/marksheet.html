@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js?v=7"></script>
 <style>
 @media print{
   body *{ visibility:hidden; }
@@ -42,6 +42,7 @@ body.locked-mode .main-content{ margin-left:0; }
     <a class="sidebar-link" href="result-analysis.html"><i data-lucide="bar-chart-3"></i>Result Analysis</a>
     <a class="sidebar-link" href="class-scorecard.html"><i data-lucide="trophy"></i>Class Scorecards</a>
     <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance</a>
+    <a class="sidebar-link" href="complaints.html"><i data-lucide="message-circle"></i>Complaints</a>
     <div class="sidebar-section-label">Operations</div>
     <a class="sidebar-link" href="certificate-generator.html"><i data-lucide="file-badge"></i>Certificates</a>
     <a class="sidebar-link active" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
@@ -124,10 +125,11 @@ body.locked-mode .main-content{ margin-left:0; }
             <tbody id="ms-rows"></tbody>
           </table>
 
-          <div class="grid sm:grid-cols-3 gap-4 mb-10 text-center">
+          <div class="grid sm:grid-cols-4 gap-4 mb-10 text-center">
             <div><div class="text-2xl font-extrabold text-primary" id="ms-total">—</div><div class="text-caption">Total Marks</div></div>
             <div><div class="text-2xl font-extrabold text-primary" id="ms-pct">—</div><div class="text-caption">Percentage</div></div>
             <div><div class="text-2xl font-extrabold" id="ms-rank">—</div><div class="text-caption">Class Rank</div></div>
+            <div><div class="text-sm font-extrabold" id="ms-topper">—</div><div class="text-caption">Class Topper</div></div>
           </div>
 
           <div class="flex items-end justify-between mt-10">
@@ -207,6 +209,11 @@ function renderMarksheet(studentId, exam){
     document.getElementById('ms-result').className = 'font-bold';
     document.getElementById('ms-rank').textContent = '—';
   }
+
+  // Class Topper — shown on every student's marksheet as a reference, independent of whether this student has marks yet.
+  const sc = classScorecard(s.class, exam);
+  const topper = sc.top5[0];
+  document.getElementById('ms-topper').textContent = topper ? `${topper.student.name} — ${topper.avg.toFixed(1)}%` : '—';
 }
 
 window.printMarksheet = function(){ window.print(); };

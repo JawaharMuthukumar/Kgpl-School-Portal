@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js?v=7"></script>
 <style>
 @media print{
   body *{ visibility:hidden; }
@@ -42,6 +42,7 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="result-analysis.html"><i data-lucide="bar-chart-3"></i>Result Analysis</a>
     <a class="sidebar-link" href="class-scorecard.html"><i data-lucide="trophy"></i>Class Scorecards</a>
     <a class="sidebar-link active" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance</a>
+    <a class="sidebar-link" href="complaints.html"><i data-lucide="message-circle"></i>Complaints</a>
     <div class="sidebar-section-label">Operations</div>
     <a class="sidebar-link" href="certificate-generator.html"><i data-lucide="file-badge"></i>Certificates</a>
     <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
@@ -87,34 +88,52 @@ tailwind.config = { theme: { extend: {
     </div>
 
     <div class="card p-6 mb-7 no-print hidden" id="admin-unlock-card">
-      <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Unlock a Submitted Session</div>
-      <p class="text-caption mb-5">Once a Class Teacher saves Morning or Afternoon attendance it locks automatically. Unlock a specific class/date/session here only when a genuine correction is needed.</p>
+      <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Unlock a Submitted Month</div>
+      <p class="text-caption mb-5">Once a Class Teacher saves a month's attendance it locks automatically. Unlock a specific class/month here only when a genuine correction is needed.</p>
       <div class="flex flex-wrap items-end gap-4 mb-5">
         <div class="field-group" style="width:220px">
           <select class="field-input" id="unlock-class-select"></select>
           <label class="field-label">Class</label>
         </div>
         <div class="field-group" style="width:200px">
-          <input type="date" class="field-input" id="unlock-date">
-          <label class="field-label">Date</label>
+          <input type="month" class="field-input" id="unlock-month">
+          <label class="field-label">Month</label>
         </div>
       </div>
-      <div id="unlock-sessions" class="space-y-2.5"></div>
+      <div id="unlock-status" class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200"></div>
+    </div>
+
+    <div class="card p-6 mb-7 no-print" id="month-picker-card">
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="field-group" style="width:200px">
+          <input type="month" class="field-input" id="report-month">
+          <label class="field-label">Month</label>
+        </div>
+        <p class="text-caption mb-2">Pick a month to see that month's working days, present &amp; absent — the tables below also show the overall (all-months) summary.</p>
+      </div>
     </div>
 
     <div id="report-print">
 
     <!-- ============ Class-wise ============ -->
     <div id="tab-classwise">
-      <div class="card p-6">
+      <div class="card p-6 mb-6">
         <div class="hidden print-only mb-4">
           <div class="text-xs font-bold tracking-widest text-slate-500 uppercase">Government Higher Secondary School, Kangayampalayam</div>
           <div class="text-lg font-bold">Class-wise Attendance Report</div>
         </div>
-        <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Every Class — Days Marked &amp; Average Attendance</div>
-        <p class="text-caption mb-5">Each day counts up to 2 sessions — Morning (9:30 AM) and Afternoon (1:30 PM).</p>
+        <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Monthly — <span id="cw-month-label">—</span></div>
+        <p class="text-caption mb-5">Total working days, and present/absent counts for every class, for the selected month.</p>
         <table class="data-table w-full">
-          <thead><tr><th>Class</th><th>Students</th><th>Days Marked</th><th>Average Attendance %</th></tr></thead>
+          <thead><tr><th>Class</th><th>Students</th><th>Working Days</th><th>Total Present</th><th>Total Absent</th><th>Attendance %</th></tr></thead>
+          <tbody id="class-rows-monthly"></tbody>
+        </table>
+      </div>
+      <div class="card p-6">
+        <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Overall — Months Marked &amp; Average Attendance</div>
+        <p class="text-caption mb-5">Cumulative across every month marked so far.</p>
+        <table class="data-table w-full">
+          <thead><tr><th>Class</th><th>Students</th><th>Months Marked</th><th>Average Attendance %</th></tr></thead>
           <tbody id="class-rows"></tbody>
         </table>
       </div>
@@ -128,15 +147,23 @@ tailwind.config = { theme: { extend: {
           <label class="field-label">Class</label>
         </div>
       </div>
-      <div class="card p-6">
+      <div class="card p-6 mb-6">
         <div class="hidden print-only mb-4">
           <div class="text-xs font-bold tracking-widest text-slate-500 uppercase">Government Higher Secondary School, Kangayampalayam</div>
           <div class="text-lg font-bold" id="student-report-title">Student-wise Attendance Report</div>
         </div>
-        <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Every Student — Sessions &amp; Attendance %</div>
-        <p class="text-caption mb-5">Sessions = days marked × up to 2 (Morning + Afternoon).</p>
+        <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Monthly — <span id="sw-month-label">—</span></div>
+        <p class="text-caption mb-5">Present &amp; absent days for the selected month.</p>
         <table class="data-table w-full">
-          <thead><tr><th>Student</th><th>Register No.</th><th>Days Marked</th><th>Sessions Marked</th><th>Present Sessions</th><th>Attendance %</th></tr></thead>
+          <thead><tr><th>Student</th><th>Register No.</th><th>Present Days</th><th>Absent Days</th><th>Attendance %</th></tr></thead>
+          <tbody id="student-rows-monthly"></tbody>
+        </table>
+      </div>
+      <div class="card p-6">
+        <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Overall — Present Days &amp; Attendance %</div>
+        <p class="text-caption mb-5">Attendance % = total present days ÷ total working days, across all months marked.</p>
+        <table class="data-table w-full">
+          <thead><tr><th>Student</th><th>Register No.</th><th>Months Marked</th><th>Total Working Days</th><th>Present Days</th><th>Attendance %</th></tr></thead>
           <tbody id="student-rows"></tbody>
         </table>
       </div>
@@ -165,33 +192,29 @@ if (isTeacher){
 } else {
   document.getElementById('admin-unlock-card').classList.remove('hidden');
   const unlockClassSelect = document.getElementById('unlock-class-select');
-  const unlockDateInput = document.getElementById('unlock-date');
+  const unlockMonthInput = document.getElementById('unlock-month');
   unlockClassSelect.innerHTML = CLASS_LIST.map(c => `<option value="${c.code}">Class ${c.label}</option>`).join('');
-  unlockDateInput.value = new Date().toISOString().slice(0,10);
+  unlockMonthInput.value = new Date().toISOString().slice(0,7);
 
-  function renderUnlockSessions(){
+  function renderUnlockStatus(){
     const classCode = unlockClassSelect.value;
-    const date = unlockDateInput.value;
-    const rec = getAttendanceForClassDate(classCode, date);
-    document.getElementById('unlock-sessions').innerHTML = ATTENDANCE_SESSIONS.map(sess => {
-      const marked = !!(rec && rec[sess.key]);
-      const locked = isSessionLocked(classCode, date, sess.key);
-      const statusText = !marked ? 'Not marked yet' : (locked ? 'Locked — submitted' : 'Unlocked');
-      return `
-      <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl2 border border-slate-200">
-        <div><div class="font-semibold text-sm">${sess.label}</div><div class="text-caption">${statusText}</div></div>
-        ${locked ? `<button class="btn btn-sm btn-outline" onclick="doUnlock('${sess.key}')"><i data-lucide="lock-open" class="w-3.5 h-3.5"></i>Unlock</button>` : ''}
-      </div>`;
-    }).join('');
+    const month = unlockMonthInput.value;
+    const rec = getMonthlyAttendance(classCode, month);
+    const locked = isMonthLocked(classCode, month);
+    const statusText = !rec ? 'Not marked yet' : (locked ? 'Locked — submitted' : 'Unlocked');
+    document.getElementById('unlock-status').innerHTML = `
+      <div><div class="font-semibold text-sm">${monthLabel(month)}</div><div class="text-caption">${statusText}</div></div>
+      ${locked ? `<button class="btn btn-sm btn-outline" onclick="doUnlock()"><i data-lucide="lock-open" class="w-3.5 h-3.5"></i>Unlock</button>` : ''}
+    `;
     lucide.createIcons();
   }
-  window.doUnlock = function(sessionKey){
-    unlockAttendanceSession(unlockClassSelect.value, unlockDateInput.value, sessionKey);
-    renderUnlockSessions();
+  window.doUnlock = function(){
+    unlockMonthlyAttendance(unlockClassSelect.value, unlockMonthInput.value);
+    renderUnlockStatus();
   };
-  unlockClassSelect.addEventListener('change', renderUnlockSessions);
-  unlockDateInput.addEventListener('change', renderUnlockSessions);
-  renderUnlockSessions();
+  unlockClassSelect.addEventListener('change', renderUnlockStatus);
+  unlockMonthInput.addEventListener('change', renderUnlockStatus);
+  renderUnlockStatus();
 }
 
 function switchTab(tab){
@@ -208,9 +231,25 @@ function renderClassWise(){
     <tr>
       <td class="font-semibold" style="color:var(--text-900)">Class ${r.label}</td>
       <td>${r.studentCount}</td>
-      <td>${r.totalDaysMarked}</td>
+      <td>${r.totalMonthsMarked}</td>
       <td class="font-semibold ${r.avgPct===null?'':'text-success'}">${r.avgPct!==null ? r.avgPct.toFixed(1)+'%' : '—'}</td>
     </tr>`).join('') || `<tr><td colspan="4" class="text-center text-slate-400 py-8">No attendance marked yet.</td></tr>`;
+}
+
+function renderClassWiseMonthly(){
+  const month = reportMonthInput.value;
+  document.getElementById('cw-month-label').textContent = monthLabel(month);
+  const report = schoolMonthlyAttendanceReport(month);
+  const rows = lockedClass ? report.filter(r => r.code === lockedClass) : report;
+  document.getElementById('class-rows-monthly').innerHTML = rows.map(r => `
+    <tr>
+      <td class="font-semibold" style="color:var(--text-900)">Class ${r.label}</td>
+      <td>${r.studentCount}</td>
+      <td>${r.totalDays!=null ? r.totalDays : '—'}</td>
+      <td>${r.marked ? r.presentTotal : '—'}</td>
+      <td>${r.marked ? r.absentTotal : '—'}</td>
+      <td class="font-semibold ${r.avgPct===null?'':'text-success'}">${r.avgPct!==null ? r.avgPct.toFixed(1)+'%' : '—'}</td>
+    </tr>`).join('') || `<tr><td colspan="6" class="text-center text-slate-400 py-8">No classes found.</td></tr>`;
 }
 
 const swClassSelect = document.getElementById('sw-class-select');
@@ -229,17 +268,38 @@ function renderStudentWise(){
     <tr>
       <td class="flex items-center gap-2.5"><div class="avatar" style="width:28px;height:28px;font-size:10px">${initials(r.student.name)}</div>${escapeHtml(r.student.name)}</td>
       <td class="font-mono text-xs">${r.student.regno}</td>
+      <td>${r.totalMonths}</td>
       <td>${r.totalDays}</td>
-      <td>${r.totalSessions}</td>
-      <td>${r.presentSessions}</td>
+      <td>${r.presentDays}</td>
       <td class="font-semibold ${r.pct===null?'':(r.pct>=75?'text-success':'text-danger')}">${r.pct!==null ? r.pct.toFixed(1)+'%' : '—'}</td>
     </tr>`).join('') : `<tr><td colspan="6" class="text-center text-slate-400 py-8">No students in this class.</td></tr>`;
 }
-swClassSelect.addEventListener('change', renderStudentWise);
+
+function renderStudentWiseMonthly(){
+  const code = swClassSelect.value;
+  const month = reportMonthInput.value;
+  document.getElementById('sw-month-label').textContent = monthLabel(month) + ' — Class ' + classLabel(code).replace('Class ','');
+  const stats = classMonthlyAttendance(code, month);
+  document.getElementById('student-rows-monthly').innerHTML = stats.rows.length ? stats.rows.map(r => `
+    <tr>
+      <td class="flex items-center gap-2.5"><div class="avatar" style="width:28px;height:28px;font-size:10px">${initials(r.student.name)}</div>${escapeHtml(r.student.name)}</td>
+      <td class="font-mono text-xs">${r.student.regno}</td>
+      <td>${r.present!=null ? r.present : '—'}</td>
+      <td>${r.absent!=null ? r.absent : '—'}</td>
+      <td class="font-semibold ${r.pct===null?'':(r.pct>=75?'text-success':'text-danger')}">${r.pct!==null ? r.pct.toFixed(1)+'%' : '—'}</td>
+    </tr>`).join('') : `<tr><td colspan="5" class="text-center text-slate-400 py-8">No students in this class.</td></tr>`;
+}
+
+const reportMonthInput = document.getElementById('report-month');
+reportMonthInput.value = getLatestAttendanceMonth(lockedClass || undefined) || new Date().toISOString().slice(0,7);
+reportMonthInput.addEventListener('change', () => { renderClassWiseMonthly(); renderStudentWiseMonthly(); });
+swClassSelect.addEventListener('change', () => { renderStudentWise(); renderStudentWiseMonthly(); });
 document.getElementById('print-btn').addEventListener('click', () => window.print());
 
 renderClassWise();
+renderClassWiseMonthly();
 renderStudentWise();
+renderStudentWiseMonthly();
 </script>
 </body>
 </html>

@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js?v=7"></script>
 </head>
 <body class="bg-bg">
 
@@ -114,6 +114,26 @@ tailwind.config = { theme: { extend: {
   </main>
 </div>
 
+<button id="complaint-fab" class="hidden" style="position:fixed;bottom:24px;right:24px;z-index:50;width:56px;height:56px;border-radius:9999px;background:var(--secondary);color:#fff;box-shadow:0 8px 24px rgba(15,23,42,.25);align-items:center;justify-content:center;border:none;cursor:pointer" title="Message Admin">
+  <i data-lucide="message-circle" class="w-6 h-6"></i>
+  <span id="complaint-badge" class="hidden" style="position:absolute;top:2px;right:2px;width:12px;height:12px;border-radius:9999px;background:var(--danger);border:2px solid #fff"></span>
+</button>
+
+<div id="complaint-panel" class="card" style="display:none;position:fixed;bottom:92px;right:24px;z-index:50;width:340px;max-width:90vw;height:440px;flex-direction:column;padding:0;overflow:hidden">
+  <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+    <div>
+      <div class="font-semibold text-sm">Message Admin</div>
+      <div class="text-caption">Only the Admin sees these messages</div>
+    </div>
+    <button class="btn-icon btn-ghost" onclick="toggleComplaintPanel(false)"><i data-lucide="x" class="w-4 h-4"></i></button>
+  </div>
+  <div id="complaint-messages" class="flex-1" style="overflow-y:auto;padding:16px"></div>
+  <form id="complaint-form" class="flex items-center gap-2 p-3 border-t border-slate-200">
+    <input class="field-input flex-1" id="complaint-input" placeholder="Type your message…" autocomplete="off">
+    <button type="submit" class="btn-icon btn-primary"><i data-lucide="send" class="w-4 h-4"></i></button>
+  </form>
+</div>
+
 <script>
 lucide.createIcons();
 const session = Session.requireRole('student');
@@ -158,7 +178,7 @@ if (session){
 
     const attendance = studentAttendanceStats(s.id);
     document.getElementById('kpi-attendance').textContent = attendance.pct!==null ? attendance.pct.toFixed(1)+'%' : '—';
-    document.getElementById('kpi-attendance-sub').textContent = attendance.totalDays ? `Attendance · ${attendance.totalDays} days marked` : 'Attendance — not marked yet';
+    document.getElementById('kpi-attendance-sub').textContent = attendance.totalMonths ? `Attendance · ${attendance.totalMonths} month${attendance.totalMonths===1?'':'s'} marked` : 'Attendance — not marked yet';
 
     /* ---- Certificates ---- */
     const dbNow = SchoolDB.get();
@@ -205,6 +225,56 @@ if (session){
       this.classList.add('hidden');
       renderCertRequests();
     });
+
+    /* ---- Message Admin (complaint chat) ---- */
+    const complaintFab = document.getElementById('complaint-fab');
+    const complaintPanel = document.getElementById('complaint-panel');
+    const complaintBadge = document.getElementById('complaint-badge');
+    const complaintMessages = document.getElementById('complaint-messages');
+    complaintFab.classList.remove('hidden');
+    complaintFab.style.display = 'flex';
+    let complaintPollTimer = null;
+
+    function renderComplaintMessages(){
+      const t = getComplaintThread(s.id);
+      const messages = t ? t.messages : [];
+      complaintMessages.innerHTML = messages.length ? messages.map(m => `
+        <div style="display:flex;justify-content:${m.from==='student'?'flex-end':'flex-start'};margin-bottom:10px">
+          <div style="max-width:80%;padding:8px 14px;border-radius:14px;font-size:13px;${m.from==='student' ? 'background:var(--secondary);color:#fff' : 'background:#F1F5F9;color:#1E293B'}">
+            <div>${escapeHtml(m.text)}</div>
+            <div style="font-size:10px;margin-top:4px;opacity:.65">${new Date(m.at).toLocaleString()}</div>
+          </div>
+        </div>`).join('') : `<p class="text-caption text-center" style="padding:24px 0">Have a question or concern? Send a message here — only the Admin will see it, not your teacher.</p>`;
+      complaintMessages.scrollTop = complaintMessages.scrollHeight;
+      updateComplaintBadge();
+    }
+    function updateComplaintBadge(){
+      const t = getComplaintThread(s.id);
+      complaintBadge.classList.toggle('hidden', !(t && t.unreadForStudent));
+    }
+    window.toggleComplaintPanel = function(show){
+      complaintPanel.style.display = show ? 'flex' : 'none';
+      if (show){
+        markComplaintRead(s.id, 'student');
+        renderComplaintMessages();
+        if (!complaintPollTimer) complaintPollTimer = setInterval(renderComplaintMessages, 4000);
+      } else if (complaintPollTimer){
+        clearInterval(complaintPollTimer);
+        complaintPollTimer = null;
+      }
+    };
+    complaintFab.addEventListener('click', () => toggleComplaintPanel(complaintPanel.style.display === 'none'));
+    document.getElementById('complaint-form').addEventListener('submit', function(e){
+      e.preventDefault();
+      const input = document.getElementById('complaint-input');
+      const text = input.value.trim();
+      if (!text) return;
+      sendComplaintMessage(s.id, 'student', text);
+      input.value = '';
+      renderComplaintMessages();
+    });
+    updateComplaintBadge();
+    setInterval(updateComplaintBadge, 6000);
   }
 }
 </script>
