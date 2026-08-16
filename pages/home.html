@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/lucide@latest"></script>
 <link rel="stylesheet" href="../css/shared.css">
 <link rel="stylesheet" href="../css/public.css">
-<script src="../js/app.js?v=7"></script>
+<script src="../js/app.js?v=11"></script>
 </head>
 <body>
 
@@ -270,7 +270,7 @@
 <script>
 lucide.createIcons();
 
-const notices = getNotices();
+const notices = getPublicNotices();
 document.getElementById('ticker-track').innerHTML = Array(2).fill(notices.map(n => `
   <span class="ticker-item"><i data-lucide="megaphone" class="w-3.5 h-3.5"></i>${escapeHtml(n.title)} — ${n.date}</span>`).join('')).join('');
 

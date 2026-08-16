@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js?v=7"></script>
+<script src="../js/app.js?v=11"></script>
 </head>
 <body class="bg-bg">
 
@@ -24,6 +24,7 @@ tailwind.config = { theme: { extend: {
   </div>
   <nav class="sidebar-nav">
     <a class="sidebar-link active" href="student-dashboard.html"><i data-lucide="layout-dashboard"></i>Dashboard</a>
+    <a class="sidebar-link" href="#notices-section" onclick="openNoticeBoard()"><i data-lucide="megaphone"></i>Notice Board<span id="notice-dot" class="hidden" style="width:8px;height:8px;border-radius:9999px;background:var(--danger);margin-left:auto"></span></a>
     <a class="sidebar-link" href="#results-section" onclick="document.getElementById('results-section').scrollIntoView({behavior:'smooth'})"><i data-lucide="bar-chart-3"></i>My Results</a>
     <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>My Marksheet</a>
     <a class="sidebar-link" href="#timetable-section" onclick="document.getElementById('timetable-section').scrollIntoView({behavior:'smooth'})"><i data-lucide="calendar-days"></i>Timetable</a>
@@ -52,6 +53,18 @@ tailwind.config = { theme: { extend: {
       <div class="stat-card"><div class="stat-icon mb-3" style="background:var(--warning-light)"><i data-lucide="medal" class="w-5 h-5" style="color:#B45309"></i></div><div class="text-2xl font-extrabold" id="kpi-rank">—</div><div class="text-caption">Class Rank</div></div>
       <div class="stat-card"><div class="stat-icon mb-3" style="background:var(--success-light)"><i data-lucide="badge-check" class="w-5 h-5 text-success"></i></div><div class="text-2xl font-extrabold" id="kpi-status">—</div><div class="text-caption">Result Status</div></div>
       <div class="stat-card"><div class="stat-icon mb-3" style="background:var(--success-light)"><i data-lucide="calendar-check" class="w-5 h-5 text-success"></i></div><div class="text-2xl font-extrabold" id="kpi-attendance">—</div><div class="text-caption" id="kpi-attendance-sub">Attendance</div></div>
+    </div>
+
+    <div class="card p-7 mb-6" id="notices-section">
+      <h3 class="text-h3 mb-5">Notice Board</h3>
+      <p class="text-caption mb-5" style="margin-top:-12px">Homework and information posted by your Class Teacher.</p>
+      <div id="notices-block" class="space-y-3"></div>
+    </div>
+
+    <div class="card p-7 mb-6" id="subject-teachers-section">
+      <h3 class="text-h3 mb-5">Subject Teachers</h3>
+      <p class="text-caption mb-5" style="margin-top:-12px">Who teaches what for your class.</p>
+      <div id="subject-teachers-block" class="grid sm:grid-cols-2 gap-3"></div>
     </div>
 
     <div class="grid lg:grid-cols-2 gap-6">
@@ -152,6 +165,51 @@ if (session){
       <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Mother's Name</span><span class="font-medium">${s.mother||'—'}</span></div>
       <div class="flex justify-between py-2"><span class="text-slate-500">Parent Mobile</span><span class="font-medium">${s.parentPhone||'—'}</span></div>
     `;
+
+    /* ---- Notice Board — merges Class Notices (from any subject teacher) with Admin notices addressed to students ---- */
+    function renderNotices(){
+      const classNotices = getClassNotices(s.class).map(n => ({
+        title: n.title, body: n.body, postedAt: n.postedAt,
+        source: n.postedBy ? `${n.postedBy}${n.subject ? ' · '+n.subject : ''}` : 'Class Teacher',
+        badgeClass: 'badge-success'
+      }));
+      const adminNotices = getNoticesForAudience('student').map(n => ({
+        title: n.title, body: n.body, postedAt: n.postedAt,
+        source: 'School Notice · Admin',
+        badgeClass: 'badge-info'
+      }));
+      const notices = [...classNotices, ...adminNotices].sort((a,b)=> b.postedAt.localeCompare(a.postedAt));
+      document.getElementById('notices-block').innerHTML = notices.length ? notices.map(n => `
+        <div class="p-4 rounded-xl2 border border-slate-200">
+          <div class="flex items-center justify-between gap-3">
+            <div class="font-semibold text-sm">${escapeHtml(n.title)}</div>
+            <span class="badge ${n.badgeClass} text-[10px]">${escapeHtml(n.source)}</span>
+          </div>
+          ${n.body ? `<div class="text-caption mt-1">${escapeHtml(n.body)}</div>` : ''}
+          <div class="text-[11px] text-slate-400 mt-1.5">${new Date(n.postedAt).toLocaleString()}</div>
+        </div>`).join('') : `<p class="text-caption text-center py-8">No notices yet.</p>`;
+    }
+    function updateNoticeDot(){
+      document.getElementById('notice-dot').classList.toggle('hidden', !hasUnreadClassNotices(s.id));
+    }
+    window.openNoticeBoard = function(){
+      document.getElementById('notices-section').scrollIntoView({behavior:'smooth'});
+      markNoticesSeen(s.id);
+      updateNoticeDot();
+    };
+    renderNotices();
+    updateNoticeDot();
+
+    /* ---- Subject Teachers ---- */
+    const subjectTeachers = getSubjectTeachersForClass(s.class);
+    document.getElementById('subject-teachers-block').innerHTML = subjectTeachers.map(r => `
+      <div class="flex items-center gap-3 p-3.5 rounded-xl2 border border-slate-200">
+        ${r.teacher && r.teacher.photo ? `<img src="${r.teacher.photo}" class="rounded-full object-cover" style="width:40px;height:40px">` : `<div class="avatar" style="width:40px;height:40px;font-size:12px;background:${r.teacher ? r.teacher.color : '#94A3B8'}">${r.teacher ? r.teacher.initials : '?'}</div>`}
+        <div>
+          <div class="font-semibold text-sm">${escapeHtml(r.subject)}</div>
+          <div class="text-caption">${r.teacher ? escapeHtml(r.teacher.name) : 'Not assigned yet'}</div>
+        </div>
+      </div>`).join('');
 
     const marks = getMarksForStudent(s.id, 'Term 1');
     document.getElementById('results-block').innerHTML = marks.length ? marks.map(m => `

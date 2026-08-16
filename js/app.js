@@ -46,6 +46,18 @@ const SUBJECTS_FOR_CLASS = (classCode) => {
   if (classCode === '11G2' || classCode === '12G2') return ['Tamil','English','Computer Science','Chemistry','Physics','Maths'];
   return ['Tamil','English','Maths','Science','Social Science'];
 };
+/* Fixed column set for the printable Class Mark Report — for 11/12 this is the UNION of both groups'
+   subjects (so Group I and Group II report sheets share the same columns); a subject a student doesn't
+   actually study shows as "—" in that column instead of being dropped. */
+const REPORT_SUBJECTS_FOR_CLASS = (classCode) => {
+  const grade = CLASS_LIST.find(c=>c.code===classCode)?.grade;
+  if (grade === 11 || grade === 12) return ['English','Tamil','Maths','Computer Science','Biology','Physics','Chemistry'];
+  return ['Tamil','English','Maths','Science','Social Science'];
+};
+const SUBJECT_ABBR = {
+  'Tamil':'TAM', 'English':'ENG', 'Maths':'MAT', 'Science':'SCI', 'Social Science':'SSCI',
+  'Computer Science':'CS', 'Biology':'BIO', 'Physics':'PHY', 'Chemistry':'CHEM'
+};
 
 function classLabel(code){ const c = CLASS_LIST.find(x=>x.code===code); return c ? ('Class ' + c.label) : code; }
 
@@ -90,6 +102,7 @@ function seed(){
     teachers: [],
     students: [],
     assignments: {}, // classCode -> teacherId
+    subjectTeachers: {}, // classCode -> { subject: teacherId } — set by Admin, powers the student "Subject Teachers" panel
     marks: [],        // {id, studentId, term, subject, score, max}
     events: [],       // {id, title, academicYear} — folders that group gallery items
     gallery: [],
@@ -97,13 +110,14 @@ function seed(){
     classTimetable: {},   // classCode -> [6 days][8 periods] of "Subject — Teacher" strings, set by the Class Teacher
     attendance: [],        // {id, classCode, month:'YYYY-MM', totalDays, records:{studentId:presentDays}, locked, markedBy, markedAt} — one entry per class per month, added by the Class Teacher
     notices: [
-      { id:'n1', title:'Term 1 Examinations Timetable Released', date:'2026-07-10', body:'Term 1 examinations for classes 6-12 will commence from 3rd August 2026. The detailed timetable has been shared with class teachers.' },
-      { id:'n2', title:'Independence Day Celebration', date:'2026-08-15', body:'All students are requested to assemble at the school ground by 7:30 AM in full uniform for the flag hoisting ceremony.' },
-      { id:'n3', title:'Admissions Open for 2026-27', date:'2026-06-01', body:'Admissions for Class 6 and Class 11 are now open. Parents may contact the school office with the required documents.' },
+      { id:'n1', title:'Term 1 Examinations Timetable Released', date:'2026-07-10', postedAt:'2026-07-10T00:00:00.000Z', audience:'website', body:'Term 1 examinations for classes 6-12 will commence from 3rd August 2026. The detailed timetable has been shared with class teachers.' },
+      { id:'n2', title:'Independence Day Celebration', date:'2026-08-15', postedAt:'2026-08-15T00:00:00.000Z', audience:'website', body:'All students are requested to assemble at the school ground by 7:30 AM in full uniform for the flag hoisting ceremony.' },
+      { id:'n3', title:'Admissions Open for 2026-27', date:'2026-06-01', postedAt:'2026-06-01T00:00:00.000Z', audience:'website', body:'Admissions for Class 6 and Class 11 are now open. Parents may contact the school office with the required documents.' },
     ],
     certificatesIssued: [],
     certificateRequests: [], // {id, studentId, classCode, teacherId, type, note, status:'pending'|'approved'|'rejected', requestDate, decisionDate, decisionBy, downloadedAt}
-    complaints: [] // {id, studentId, messages:[{from:'student'|'admin', text, at}], unreadForAdmin, unreadForStudent, updatedAt} — one thread per student, admin-only
+    complaints: [], // {id, studentId, messages:[{from:'student'|'admin', text, at}], unreadForAdmin, unreadForStudent, updatedAt} — one thread per student, admin-only
+    classNotices: [] // {id, classCode, title, body, postedBy, postedAt} — homework/information the Class Teacher posts for their own class's students
   };
 
   // Teachers
@@ -114,7 +128,7 @@ function seed(){
       name: t.name, subject: t.subject, initials: t.initials, color: t.color,
       phone: `98${(400000000 + i*137).toString().slice(0,8)}`,
       password: 'teacher',
-      assignedClass: null
+      assignedClass: null, photo: null
     });
   });
   db.meta.employeeCounter = 100 + TEACHER_SEED.length + 1;
@@ -135,6 +149,7 @@ function seed(){
     const phone = `9${(700000000 + regCounter*91).toString().slice(0,9)}`;
     db.students.push({
       id: 'S'+regCounter, regno, name: `${first} ${last}`, class: cls, gender,
+      community:'OTH', medium:'TM', noticesLastSeenAt: null,
       dob:'', bloodGroup:'', admissionNo: String(1000+regCounter), emisNo:'', umisNo:'',
       father:'', mother:'', parentPhone: phone, password: 'student', address:'', photo:null
     });
@@ -192,6 +207,18 @@ const SchoolDB = {
     if (!db.classTimetable){ db.classTimetable = {}; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     if (!Array.isArray(db.attendance)){ db.attendance = []; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
     if (!Array.isArray(db.complaints)){ db.complaints = []; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    if (!Array.isArray(db.classNotices)){ db.classNotices = []; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    if (!db.subjectTeachers){ db.subjectTeachers = {}; localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    if (Array.isArray(db.notices)){
+      let noticesMigrated = false;
+      const SEED_NOTICE_IDS = ['n1','n2','n3']; // these are public/website announcements by design
+      db.notices.forEach(n => {
+        if (!n.postedAt){ n.postedAt = n.date ? n.date+'T00:00:00.000Z' : new Date().toISOString(); noticesMigrated = true; }
+        if (!n.audience){ n.audience = SEED_NOTICE_IDS.includes(n.id) ? 'website' : 'all'; noticesMigrated = true; }
+        else if (SEED_NOTICE_IDS.includes(n.id) && n.audience === 'all'){ n.audience = 'website'; noticesMigrated = true; }
+      });
+      if (noticesMigrated) localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
     return db;
   },
   save(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); },
@@ -238,17 +265,41 @@ function getClassesWithCounts(){
 }
 
 /* ---------------- Teachers ---------------- */
-function addTeacher({ name, subject, phone }){
+function addTeacher({ name, subject, phone, photo }){
   const db = SchoolDB.get();
   const n = db.meta.employeeCounter++;
   const employeeId = `GHSS/T/${n}`;
   const password = 'teacher';
   const palette = ['#0F4C81','#2563EB','#16A34A','#DC2626','#F59E0B'];
   const initials = name.split(' ').filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase();
-  const teacher = { id:'T'+Date.now(), employeeId, name, subject, phone, initials, color: palette[db.teachers.length % palette.length], password, assignedClass:null };
+  const teacher = { id:'T'+Date.now(), employeeId, name, subject, phone, initials, color: palette[db.teachers.length % palette.length], password, assignedClass:null, photo: photo||null };
   db.teachers.push(teacher);
   SchoolDB.save(db);
   return teacher;
+}
+function updateTeacher(teacherId, { name, subject, phone, photo }){
+  const db = SchoolDB.get();
+  const t = db.teachers.find(x=>x.id===teacherId);
+  if (!t) return null;
+  t.name = name;
+  t.subject = subject;
+  t.phone = phone;
+  t.initials = name.split(' ').filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  if (photo !== undefined) t.photo = photo;
+  SchoolDB.save(db);
+  return t;
+}
+/* Removes the teacher record and unwinds anything that pointed at them — the class they were Class
+   Teacher of, any Subject Teacher assignments, and their saved timetable — so nothing is left dangling. */
+function deleteTeacher(teacherId){
+  const db = SchoolDB.get();
+  db.teachers = db.teachers.filter(t => t.id !== teacherId);
+  Object.keys(db.assignments).forEach(cls => { if (db.assignments[cls] === teacherId) delete db.assignments[cls]; });
+  Object.keys(db.subjectTeachers||{}).forEach(cls => {
+    Object.keys(db.subjectTeachers[cls]).forEach(sub => { if (db.subjectTeachers[cls][sub] === teacherId) delete db.subjectTeachers[cls][sub]; });
+  });
+  if (db.teacherTimetable) delete db.teacherTimetable[teacherId];
+  SchoolDB.save(db);
 }
 function assignClassTeacher(classCode, teacherId){
   const db = SchoolDB.get();
@@ -257,6 +308,22 @@ function assignClassTeacher(classCode, teacherId){
   db.assignments[classCode] = teacherId;
   SchoolDB.save(db);
   return db.teachers.find(t=>t.id===teacherId);
+}
+/* ---- Subject Teacher Assignment (which teacher teaches which subject, per class) ---- */
+function assignSubjectTeacher(classCode, subject, teacherId){
+  const db = SchoolDB.get();
+  db.subjectTeachers[classCode] = db.subjectTeachers[classCode] || {};
+  if (teacherId) db.subjectTeachers[classCode][subject] = teacherId;
+  else delete db.subjectTeachers[classCode][subject];
+  SchoolDB.save(db);
+}
+function getSubjectTeachersForClass(classCode){
+  const db = SchoolDB.get();
+  const map = db.subjectTeachers[classCode] || {};
+  return SUBJECTS_FOR_CLASS(classCode).map(subject => ({
+    subject,
+    teacher: map[subject] ? (db.teachers.find(t=>t.id===map[subject]) || null) : null
+  }));
 }
 
 /* ---------------- Students ---------------- */
@@ -267,6 +334,7 @@ function addStudent(data){
   const student = {
     id: 'S'+Date.now(), regno,
     name: data.name, class: data.classCode, gender: data.gender||'', dob: data.dob||'',
+    community: data.community||'OTH', medium: data.medium||'TM', noticesLastSeenAt: null,
     bloodGroup: data.bloodGroup||'', admissionNo: data.admissionNo||String(1000+n),
     emisNo: data.emisNo||'', umisNo: data.umisNo||'',
     father: data.father||'', mother: data.mother||'', parentPhone: data.parentPhone||'',
@@ -286,12 +354,14 @@ function getTeachers(){
 function getStudent(id){ return SchoolDB.get().students.find(s=>s.id===id); }
 
 /* ---------------- Marks / scorecards ---------------- */
-function setMarks(studentId, term, subjectScores){
-  // subjectScores: {Subject: score}
+function setMarks(studentId, term, subjectData){
+  // subjectData: {Subject: {score, absent}} — an absent subject is stored as score 0 with absent:true,
+  // so totals/averages/ranks keep working unchanged; only the report layer needs to read the absent flag.
   const db = SchoolDB.get();
   db.marks = db.marks.filter(m => !(m.studentId===studentId && m.term===term));
-  Object.entries(subjectScores).forEach(([subject, score]) => {
-    db.marks.push({ id:'M'+Date.now()+Math.random().toString(36).slice(2,6), studentId, term, subject, score:Number(score), max:100 });
+  Object.entries(subjectData).forEach(([subject, data]) => {
+    const absent = !!data.absent;
+    db.marks.push({ id:'M'+Date.now()+Math.random().toString(36).slice(2,6), studentId, term, subject, score: absent ? 0 : Number(data.score), max:100, absent });
   });
   SchoolDB.save(db);
 }
@@ -358,6 +428,18 @@ function studentRank(studentId, classCode, term){
   rows.sort((a,b)=>b.avg-a.avg);
   const idx = rows.findIndex(r=>r.id===studentId);
   return idx>=0 ? { rank: idx+1, outOf: rows.length } : null;
+}
+/* Subjects (abbreviated) the student scored below the pass mark in, excluding any they were absent for —
+   absence is reported separately via getAbsentSubjects, not double-counted as a failure. */
+function getFailedSubjects(studentId, term){
+  return getMarksForStudent(studentId, term)
+    .filter(m => !m.absent && m.score < 35)
+    .map(m => SUBJECT_ABBR[m.subject] || m.subject);
+}
+function getAbsentSubjects(studentId, term){
+  return getMarksForStudent(studentId, term)
+    .filter(m => m.absent)
+    .map(m => SUBJECT_ABBR[m.subject] || m.subject);
 }
 
 /* ---------------- Gallery ---------------- */
@@ -540,14 +622,58 @@ function videoThumbnail(url, title){
 }
 
 /* ---------------- Notices ---------------- */
-function addNotice({ title, body }){
+/* Admin (school-wide) notices — audience is 'students', 'teachers', or 'all'. The public site
+   (notices.html/home.html) shows every notice regardless of audience; only the logged-in
+   Student/Teacher portals filter by it. */
+function addNotice({ title, body, audience }){
   const db = SchoolDB.get();
-  const n = { id:'N'+Date.now(), title, body, date: new Date().toISOString().slice(0,10) };
+  const n = { id:'N'+Date.now(), title, body, audience: audience||'all', date: new Date().toISOString().slice(0,10), postedAt: new Date().toISOString() };
   db.notices.unshift(n);
   SchoolDB.save(db);
   return n;
 }
 function getNotices(){ return SchoolDB.get().notices; }
+function getNoticesForAudience(role){
+  // role: 'student' or 'teacher' — internal portals; 'website' notices never appear here.
+  return SchoolDB.get().notices.filter(n => n.audience==='all' || n.audience===role+'s').sort((a,b)=> b.postedAt.localeCompare(a.postedAt));
+}
+/* The public school website (home.html / notices.html) — only 'website' notices, never internal Students/Teachers/All ones. */
+function getPublicNotices(){
+  return SchoolDB.get().notices.filter(n => n.audience==='website').sort((a,b)=> b.postedAt.localeCompare(a.postedAt));
+}
+
+/* ---- Class Notices — homework/information ANY teacher posts for one class. A Class Teacher's
+   notice is auto-scoped to their own class; a subject teacher picks the class when posting. ---- */
+function addClassNotice({ classCode, title, body, teacherId, teacherName, subject }){
+  const db = SchoolDB.get();
+  const n = { id:'CN'+Date.now(), classCode, title, body, teacherId: teacherId||null, postedBy: teacherName||null, subject: subject||null, postedAt: new Date().toISOString() };
+  db.classNotices.unshift(n);
+  SchoolDB.save(db);
+  return n;
+}
+function getClassNotices(classCode){
+  return SchoolDB.get().classNotices.filter(n=>n.classCode===classCode).sort((a,b)=> b.postedAt.localeCompare(a.postedAt));
+}
+function getClassNoticesByTeacher(teacherId){
+  return SchoolDB.get().classNotices.filter(n=>n.teacherId===teacherId).sort((a,b)=> b.postedAt.localeCompare(a.postedAt));
+}
+function markNoticesSeen(studentId){
+  const db = SchoolDB.get();
+  const s = db.students.find(x=>x.id===studentId);
+  if (!s) return;
+  s.noticesLastSeenAt = new Date().toISOString();
+  SchoolDB.save(db);
+}
+/* True if the student has an unseen notice from either source — their Class Notices or an
+   Admin notice addressed to students/all. */
+function hasUnreadClassNotices(studentId){
+  const db = SchoolDB.get();
+  const s = db.students.find(x=>x.id===studentId);
+  if (!s) return false;
+  const all = [...getClassNotices(s.class), ...getNoticesForAudience('student')];
+  if (!all.length) return false;
+  return !s.noticesLastSeenAt || all.some(n => n.postedAt > s.noticesLastSeenAt);
+}
 
 /* ---------------- Certificates ---------------- */
 function logCertificate(studentId, type){

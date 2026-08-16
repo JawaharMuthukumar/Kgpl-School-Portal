@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/lucide@latest"></script>
 <link rel="stylesheet" href="../css/shared.css">
 <link rel="stylesheet" href="../css/public.css">
-<script src="../js/app.js?v=7"></script>
+<script src="../js/app.js?v=11"></script>
 </head>
 <body>
 
@@ -147,7 +147,7 @@
 <script>
 lucide.createIcons();
 
-const notices = getNotices();
+const notices = getPublicNotices();
 document.getElementById('notice-list').innerHTML = notices.length ? notices.map((n,i) => `
   <div class="pub-card notice-card reveal" style="--i:${i}">
     <div class="notice-date-chip mb-3">${n.date}</div>

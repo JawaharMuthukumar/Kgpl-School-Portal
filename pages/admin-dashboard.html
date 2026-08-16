@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js?v=7"></script>
+<script src="../js/app.js?v=11"></script>
 </head>
 <body class="bg-bg">
 
@@ -28,9 +28,11 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="student-profile.html"><i data-lucide="graduation-cap"></i>Students</a>
     <a class="sidebar-link" href="add-teacher.html"><i data-lucide="users"></i>Teachers</a>
     <a class="sidebar-link" href="class-teacher-assign.html"><i data-lucide="user-cog"></i>Class Teacher</a>
+    <a class="sidebar-link" href="subject-teacher-assign.html"><i data-lucide="book-user"></i>Subject Teachers</a>
     <a class="sidebar-link" href="teacher-timetable.html"><i data-lucide="calendar-clock"></i>Teacher Timetable</a>
     <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
     <a class="sidebar-link" href="result-analysis.html"><i data-lucide="bar-chart-3"></i>Result Analysis</a>
+    <a class="sidebar-link" href="class-mark-report.html"><i data-lucide="clipboard-list"></i>Class Mark Report</a>
     <a class="sidebar-link" href="class-scorecard.html"><i data-lucide="trophy"></i>Class Scorecards</a>
     <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance</a>
     <a class="sidebar-link" href="complaints.html"><i data-lucide="message-circle"></i>Complaints</a>
@@ -88,6 +90,7 @@ tailwind.config = { theme: { extend: {
         <div class="grid sm:grid-cols-2 gap-4">
           <a href="add-teacher.html" class="card card-hover p-5 flex items-center gap-3"><i data-lucide="user-plus" class="w-5 h-5 text-primary"></i><span class="font-semibold text-sm">Add Teacher</span></a>
           <a href="class-teacher-assign.html" class="card card-hover p-5 flex items-center gap-3"><i data-lucide="user-cog" class="w-5 h-5 text-primary"></i><span class="font-semibold text-sm">Assign Class Teacher</span></a>
+          <a href="subject-teacher-assign.html" class="card card-hover p-5 flex items-center gap-3"><i data-lucide="book-user" class="w-5 h-5 text-primary"></i><span class="font-semibold text-sm">View Class Details</span></a>
           <a href="class-scorecard.html" class="card card-hover p-5 flex items-center gap-3"><i data-lucide="trophy" class="w-5 h-5 text-primary"></i><span class="font-semibold text-sm">View Scorecards</span></a>
           <a href="certificate-generator.html" class="card card-hover p-5 flex items-center gap-3"><i data-lucide="file-badge" class="w-5 h-5 text-primary"></i><span class="font-semibold text-sm">Generate Certificate</span></a>
           <a href="gallery.html" class="card card-hover p-5 flex items-center gap-3"><i data-lucide="images" class="w-5 h-5 text-primary"></i><span class="font-semibold text-sm">Manage Gallery</span></a>
@@ -103,13 +106,23 @@ tailwind.config = { theme: { extend: {
     </div>
 
     <div class="card p-7 mt-6">
-      <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center justify-between mb-1">
         <h3 class="text-h3">Notices &amp; Circulars</h3>
         <button class="btn btn-sm btn-outline" onclick="document.getElementById('notice-form').classList.toggle('hidden')"><i data-lucide="plus" class="w-3.5 h-3.5"></i>New Notice</button>
       </div>
+      <p class="text-caption mb-5">"Website" notices appear only on the public school website. "Students"/"Teachers"/"All" stay inside their portal — the public site never shows them.</p>
       <form id="notice-form" class="hidden mb-5 p-4 rounded-xl border border-dashed border-slate-300 space-y-3">
         <input class="field-input" id="notice-title" placeholder="Notice title">
         <textarea class="field-input" id="notice-body" rows="2" placeholder="Notice details"></textarea>
+        <div class="field-group" style="max-width:220px">
+          <select class="field-input" id="notice-audience">
+            <option value="students">Students Only (Internal)</option>
+            <option value="teachers">Teachers Only (Internal)</option>
+            <option value="all">All (Students &amp; Teachers, Internal)</option>
+            <option value="website">Website (Public)</option>
+          </select>
+          <label class="field-label">Audience</label>
+        </div>
         <button type="submit" class="btn btn-primary btn-sm">Publish to Website</button>
       </form>
       <div id="notice-admin-list" class="space-y-3"></div>
@@ -142,9 +155,10 @@ function refresh(){
     </div>`;
   }).join('');
 
+  const AUDIENCE_LABEL = { all:'All (Internal)', students:'Students Only', teachers:'Teachers Only', website:'Website (Public)' };
   document.getElementById('notice-admin-list').innerHTML = db.notices.map(n => `
     <div class="flex items-start justify-between gap-3 p-4 rounded-xl border border-slate-200">
-      <div><div class="font-semibold text-sm">${escapeHtml(n.title)}</div><div class="text-caption mt-1">${escapeHtml(n.body)}</div><div class="text-[11px] text-slate-400 mt-1">${n.date}</div></div>
+      <div><div class="font-semibold text-sm flex items-center gap-2">${escapeHtml(n.title)}<span class="badge badge-info text-[10px]">${AUDIENCE_LABEL[n.audience]||'All'}</span></div><div class="text-caption mt-1">${escapeHtml(n.body)}</div><div class="text-[11px] text-slate-400 mt-1">${n.date}</div></div>
     </div>`).join('');
 }
 refresh();
@@ -154,9 +168,11 @@ document.getElementById('notice-form').addEventListener('submit', function(e){
   const title = document.getElementById('notice-title').value.trim();
   const body = document.getElementById('notice-body').value.trim();
   if (!title) return;
-  addNotice({ title, body });
+  const audience = document.getElementById('notice-audience').value;
+  addNotice({ title, body, audience });
   document.getElementById('notice-title').value = '';
   document.getElementById('notice-body').value = '';
+  document.getElementById('notice-audience').value = 'all';
   document.getElementById('notice-form').classList.add('hidden');
   refresh();
 });

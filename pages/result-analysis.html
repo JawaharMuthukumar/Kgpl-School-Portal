@@ -13,7 +13,7 @@ tailwind.config = { theme: { extend: {
   fontFamily:{ sans:['Inter','sans-serif'] }
 }}}
 </script>
-<script src="../js/app.js?v=7"></script>
+<script src="../js/app.js?v=11"></script>
 </head>
 <body class="bg-bg">
 
@@ -28,9 +28,11 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="student-profile.html"><i data-lucide="graduation-cap"></i>Students</a>
     <a class="sidebar-link" href="add-teacher.html"><i data-lucide="users"></i>Teachers</a>
     <a class="sidebar-link" href="class-teacher-assign.html"><i data-lucide="user-cog"></i>Class Teacher</a>
+    <a class="sidebar-link" href="subject-teacher-assign.html"><i data-lucide="book-user"></i>Subject Teachers</a>
     <a class="sidebar-link" href="teacher-timetable.html"><i data-lucide="calendar-clock"></i>Teacher Timetable</a>
     <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
     <a class="sidebar-link active" href="result-analysis.html"><i data-lucide="bar-chart-3"></i>Result Analysis</a>
+    <a class="sidebar-link" href="class-mark-report.html"><i data-lucide="clipboard-list"></i>Class Mark Report</a>
     <a class="sidebar-link" href="class-scorecard.html"><i data-lucide="trophy"></i>Class Scorecards</a>
     <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance</a>
     <a class="sidebar-link" href="complaints.html"><i data-lucide="message-circle"></i>Complaints</a>
@@ -46,6 +48,7 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="teacher-dashboard.html"><i data-lucide="layout-dashboard"></i>Dashboard</a>
     <a class="sidebar-link" href="take-attendance.html"><i data-lucide="calendar-check"></i>Take Attendance</a>
     <a class="sidebar-link active" href="result-analysis.html"><i data-lucide="pencil-line"></i>Enter Marks</a>
+    <a class="sidebar-link" href="class-mark-report.html"><i data-lucide="clipboard-list"></i>Class Mark Report</a>
     <a class="sidebar-link" href="student-profile.html"><i data-lucide="graduation-cap"></i>Class Students</a>
     <a class="sidebar-link" href="teacher-add-student.html"><i data-lucide="user-round-plus"></i>Add Student</a>
     <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
@@ -145,8 +148,18 @@ function renderEntry(){
 
   document.getElementById('marks-body').innerHTML = students.map(s => {
     const marks = getMarksForStudent(s.id, term);
-    const byName = {}; marks.forEach(m=>byName[m.subject]=m.score);
-    const cells = currentSubjects.map(sub => `<td><input type="number" min="0" max="100" class="field-input mark-input" style="padding:6px 10px;width:70px" data-student="${s.id}" data-subject="${sub}" value="${byName[sub]!==undefined?byName[sub]:''}"></td>`).join('');
+    const byName = {}; marks.forEach(m=>byName[m.subject]=m);
+    const cells = currentSubjects.map(sub => {
+      const m = byName[sub];
+      const absent = !!(m && m.absent);
+      const val = m && !absent ? m.score : '';
+      return `<td><div class="flex items-center gap-1.5">
+        <input type="number" min="0" max="100" class="field-input mark-input" style="padding:6px 10px;width:60px" data-student="${s.id}" data-subject="${sub}" value="${val}" ${absent?'disabled':''}>
+        <label class="flex items-center gap-1 text-[10px] text-slate-400" title="Mark Absent for this subject" style="white-space:nowrap">
+          <input type="checkbox" class="mark-absent" data-student="${s.id}" data-subject="${sub}" ${absent?'checked':''} onchange="toggleAbsentCell(this)">AB
+        </label>
+      </div></td>`;
+    }).join('');
     const avg = marks.length ? (marks.reduce((a,m)=>a+m.score,0)/marks.length).toFixed(1) : '—';
     return `<tr><td class="font-medium">${escapeHtml(s.name)}<div class="text-caption">${s.regno}</div></td>${cells}<td class="font-bold text-primary">${avg}${avg!=='—'?'%':''}</td></tr>`;
   }).join('') || `<tr><td colspan="${currentSubjects.length+2}" class="text-center text-slate-400 py-8">No students in this class yet.</td></tr>`;
@@ -160,15 +173,23 @@ classFilter.addEventListener('change', renderEntry);
 termFilter.addEventListener('change', renderEntry);
 renderEntry();
 
+window.toggleAbsentCell = function(cb){
+  const input = document.querySelector(`.mark-input[data-student="${cb.dataset.student}"][data-subject="${cb.dataset.subject}"]`);
+  input.disabled = cb.checked;
+  if (cb.checked) input.value = '';
+};
+
 function saveAllMarks(){
   const term = termFilter.value;
   const inputs = document.querySelectorAll('.mark-input');
   const byStudent = {};
   inputs.forEach(inp => {
-    const sid = inp.dataset.student, sub = inp.dataset.subject, val = inp.value;
-    if (val === '') return;
+    const sid = inp.dataset.student, sub = inp.dataset.subject;
+    const absentCb = document.querySelector(`.mark-absent[data-student="${sid}"][data-subject="${sub}"]`);
+    const absent = !!(absentCb && absentCb.checked);
+    if (!absent && inp.value === '') return;
     byStudent[sid] = byStudent[sid] || {};
-    byStudent[sid][sub] = Number(val);
+    byStudent[sid][sub] = { score: absent ? 0 : Number(inp.value), absent };
   });
   Object.entries(byStudent).forEach(([sid, scores]) => setMarks(sid, term, scores));
   renderEntry();
