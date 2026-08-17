@@ -420,6 +420,162 @@ function sectionComparison(term){
     return { grade: Number(grade), sections, higher: higher ? higher.code : null };
   });
 }
+/* One shared definition of "graded" (every subject in the class has a mark row for this term) and
+   "pass" (graded, nobody absent, no subject below 35) — reused by every consolidated-report stat below
+   so the sections never disagree with each other about who appeared / passed. */
+function gradedStudentRecords(classCode, term){
+  const db = SchoolDB.get();
+  const students = db.students.filter(s=>s.class===classCode);
+  const subjects = SUBJECTS_FOR_CLASS(classCode);
+  return students.map(student => {
+    const marks = subjects.map(subject => db.marks.find(m=>m.studentId===student.id && m.term===term && m.subject===subject));
+    if (!marks.every(m=>m)) return { student, graded:false };
+    const failedSubjects = marks.filter(m => !m.absent && m.score < 35).map(m=>m.subject);
+    const absentSubjects = marks.filter(m => m.absent).map(m=>m.subject);
+    return {
+      student, graded:true, marks,
+      total: marks.reduce((a,m)=>a+m.score,0),
+      failedSubjects, absentSubjects,
+      pass: failedSubjects.length===0 && absentSubjects.length===0
+    };
+  });
+}
+/* Per-subject max/min/avg/pass% for a class+term, plus the class total row and topper — mirrors a
+   school's printed "Exam Analysis" sheet (School Result table + toppers). */
+function subjectWiseStats(classCode, term){
+  const db = SchoolDB.get();
+  const students = db.students.filter(s=>s.class===classCode);
+  const subjects = SUBJECTS_FOR_CLASS(classCode);
+
+  const bySubject = subjects.map(subject => {
+    const scores = students
+      .map(s => db.marks.find(m=>m.studentId===s.id && m.term===term && m.subject===subject))
+      .filter(m => m && !m.absent)
+      .map(m => m.score);
+    const appeared = scores.length;
+    const passed = scores.filter(sc=>sc>=35).length;
+    return {
+      subject, abbr: SUBJECT_ABBR[subject] || subject,
+      max: appeared ? Math.max(...scores) : null,
+      min: appeared ? Math.min(...scores) : null,
+      avg: appeared ? scores.reduce((a,b)=>a+b,0)/appeared : null,
+      appeared, passed,
+      passPct: appeared ? (passed/appeared*100) : null
+    };
+  });
+
+  const studentTotals = gradedStudentRecords(classCode, term).filter(r=>r.graded);
+  const totals = studentTotals.map(r=>r.total);
+  const appeared = studentTotals.length;
+  const passed = studentTotals.filter(r=>r.pass).length;
+  const topper = appeared ? studentTotals.reduce((best,r)=> r.total>best.total?r:best, studentTotals[0]) : null;
+
+  return {
+    subjects: bySubject,
+    total: {
+      max: appeared ? Math.max(...totals) : null,
+      min: appeared ? Math.min(...totals) : null,
+      avg: appeared ? totals.reduce((a,b)=>a+b,0)/appeared : null,
+      appeared, passed,
+      passPct: appeared ? (passed/appeared*100) : null,
+      maxMarks: subjects.length*100
+    },
+    topper: topper ? { student: topper.student, total: topper.total } : null,
+    totalStudents: students.length
+  };
+}
+/* Buckets every fully-graded student's total marks into 10 equal ranges — the "marks range" histogram
+   schools traditionally print alongside subject-wise stats. Students missing any subject's marks are
+   reported separately as not yet graded, rather than silently dropped from the total count. */
+function marksDistribution(classCode, term){
+  const subjects = SUBJECTS_FOR_CLASS(classCode);
+  const maxTotal = subjects.length * 100;
+  const binSize = maxTotal / 10;
+  const bins = Array.from({length:10}, (_,i) => ({ from: i*binSize, to: (i+1)*binSize, count: 0 }));
+  const records = gradedStudentRecords(classCode, term);
+  let notGraded = 0;
+  records.forEach(r => {
+    if (!r.graded) { notGraded++; return; }
+    bins[Math.min(9, Math.floor(r.total/binSize))].count++;
+  });
+  return { maxTotal, binSize, bins, notGraded, totalStudents: records.length };
+}
+/* Roll / Appeared / Passed / Pass% split by medium (Tamil/English) and gender (Male/Female/Total) —
+   the "medium × gender" summary table on a school's printed consolidated result sheet. */
+function enrollmentBreakdown(classCode, term){
+  const db = SchoolDB.get();
+  const students = db.students.filter(s=>s.class===classCode);
+  const records = gradedStudentRecords(classCode, term);
+  const byId = {}; records.forEach(r => byId[r.student.id] = r);
+
+  const cell = (group) => {
+    const roll = group.length;
+    const appearedList = group.filter(s => byId[s.id] && byId[s.id].graded);
+    const appeared = appearedList.length;
+    const passed = appearedList.filter(s => byId[s.id].pass).length;
+    return { roll, appeared, passed, passPct: appeared ? (passed/appeared*100) : null };
+  };
+
+  const rows = ['TM','EM'].map(medium => {
+    const inMedium = students.filter(s => s.medium === medium);
+    return {
+      medium,
+      M: cell(inMedium.filter(s=>s.gender==='Male')),
+      F: cell(inMedium.filter(s=>s.gender==='Female')),
+      TOT: cell(inMedium)
+    };
+  });
+  const total = {
+    medium: 'TOTAL',
+    M: cell(students.filter(s=>s.gender==='Male')),
+    F: cell(students.filter(s=>s.gender==='Female')),
+    TOT: cell(students)
+  };
+  return { rows, total };
+}
+/* Top N passed students by total marks, with every subject's individual score — the "School Toppers"
+   rank-holder list on a school's printed consolidated result sheet. */
+function classToppers(classCode, term, topN=3){
+  const records = gradedStudentRecords(classCode, term).filter(r=>r.pass);
+  records.sort((a,b) => b.total - a.total);
+  return records.slice(0, topN).map((r, i) => ({
+    rank: i+1,
+    student: r.student,
+    total: r.total,
+    marksBySubject: Object.fromEntries(r.marks.map(m => [m.subject, m.score]))
+  }));
+}
+/* How many students failed exactly 1..N subjects (N = subject count for this class), split by gender —
+   the "No. of Subjects Failed" histogram on a school's printed consolidated result sheet. Students
+   absent in any subject are reported separately rather than folded into a failed-subject count. */
+function failedSubjectsHistogram(classCode, term){
+  const db = SchoolDB.get();
+  const students = db.students.filter(s=>s.class===classCode);
+  const subjectCount = SUBJECTS_FOR_CLASS(classCode).length;
+  const records = gradedStudentRecords(classCode, term);
+  const byId = {}; records.forEach(r => byId[r.student.id] = r);
+
+  const row = (group) => {
+    const failedCounts = Array.from({length: subjectCount+1}, ()=>0); // index = no. of subjects failed
+    let passedCount = 0, absentCount = 0;
+    group.forEach(s => {
+      const r = byId[s.id];
+      if (!r || !r.graded) return;
+      if (r.absentSubjects.length){ absentCount++; return; }
+      const failed = r.failedSubjects.length;
+      failedCounts[failed]++;
+      if (failed===0) passedCount++;
+    });
+    return { failedCounts: failedCounts.slice(1), passedCount, absentCount, roll: group.length };
+  };
+
+  return {
+    subjectCount,
+    Male: row(students.filter(s=>s.gender==='Male')),
+    Female: row(students.filter(s=>s.gender==='Female')),
+    Total: row(students)
+  };
+}
 /* Every graded student's exact class rank (not just the top 5). Returns null if the student has no marks for this term. */
 function studentRank(studentId, classCode, term){
   const db = SchoolDB.get();

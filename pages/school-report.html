@@ -16,12 +16,15 @@ tailwind.config = { theme: { extend: {
 <script src="../js/app.js?v=11"></script>
 <style>
 @media print{
+  @page{ size: landscape; }
   body *{ visibility:hidden; }
   #report-print, #report-print *{ visibility:visible; }
   #report-print{ position:absolute; top:0; left:0; width:100%; }
   .no-print{ display:none !important; }
   .print-only{ display:block !important; }
 }
+.consolidated-table th, .consolidated-table td{ text-align:center; }
+.consolidated-table td.name-cell, .consolidated-table th.name-cell{ text-align:left; }
 </style>
 </head>
 <body class="bg-bg">
@@ -47,7 +50,7 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="complaints.html"><i data-lucide="message-circle"></i>Complaints</a>
     <div class="sidebar-section-label">Operations</div>
     <a class="sidebar-link" href="certificate-generator.html"><i data-lucide="file-badge"></i>Certificates</a>
-    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
+    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Rank Card</a>
     <a class="sidebar-link active" href="school-report.html"><i data-lucide="pie-chart"></i>Reports</a>
     <a class="sidebar-link" href="gallery.html"><i data-lucide="images"></i>Gallery</a>
     <div class="sidebar-section-label">System</div>
@@ -63,7 +66,7 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="teacher-add-student.html"><i data-lucide="user-round-plus"></i>Add Student</a>
     <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
     <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance Report</a>
-    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
+    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Rank Card</a>
     <a class="sidebar-link active" href="school-report.html"><i data-lucide="pie-chart"></i>Reports</a>
     <a class="sidebar-link" href="gallery.html"><i data-lucide="images"></i>Gallery</a>
   </nav>
@@ -91,6 +94,7 @@ tailwind.config = { theme: { extend: {
     <div class="tab-list mb-7 no-print">
       <button class="tab-item active" id="tab-btn-class" onclick="switchTab('class')">Class Report</button>
       <button class="tab-item" id="tab-btn-overall" onclick="switchTab('overall')">Overall School Report</button>
+      <button class="tab-item" id="tab-btn-exam" onclick="switchTab('exam')">Consolidated Report</button>
     </div>
 
     <div id="report-print">
@@ -157,6 +161,88 @@ tailwind.config = { theme: { extend: {
         </div>
       </div>
 
+      <!-- ============ Exam Analysis ============ -->
+      <div id="tab-exam" class="hidden">
+        <div class="card p-6 mb-6">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="field-group no-print" style="width:240px">
+              <select class="field-input" id="exam-class-select"></select>
+              <label class="field-label">Class</label>
+            </div>
+            <div class="hidden print-only">
+              <div class="text-xs font-bold tracking-widest text-slate-500 uppercase">Government Higher Secondary School, Kangayampalayam</div>
+              <div class="text-lg font-bold" id="exam-report-title">Consolidated Report</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-4 gap-5 mb-6">
+          <div class="stat-card"><div class="text-caption mb-1">Appeared</div><div class="text-2xl font-extrabold" id="e-appeared">—</div></div>
+          <div class="stat-card"><div class="text-caption mb-1">Passed (All Subjects)</div><div class="text-2xl font-extrabold text-success" id="e-passed">—</div></div>
+          <div class="stat-card"><div class="text-caption mb-1">Pass Percentage</div><div class="text-2xl font-extrabold text-primary" id="e-pass-pct">—</div></div>
+          <div class="stat-card"><div class="text-caption mb-1">School Topper</div><div class="text-lg font-extrabold" id="e-topper">—</div></div>
+        </div>
+
+        <div class="card p-6 mb-6">
+          <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">Enrollment &amp; Result Summary</div>
+          <p class="text-caption mb-5">Roll, appeared, passed and pass % — split by medium of instruction and gender.</p>
+          <div style="overflow-x:auto">
+          <table class="data-table consolidated-table w-full">
+            <thead>
+              <tr>
+                <th rowspan="2" class="name-cell">Medium</th>
+                <th colspan="3">Roll</th>
+                <th colspan="3">Appeared</th>
+                <th colspan="3">Passed</th>
+                <th colspan="3">Pass %</th>
+              </tr>
+              <tr><th>M</th><th>F</th><th>Total</th><th>M</th><th>F</th><th>Total</th><th>M</th><th>F</th><th>Total</th><th>M</th><th>F</th><th>Total</th></tr>
+            </thead>
+            <tbody id="e-enrollment-rows"></tbody>
+          </table>
+          </div>
+        </div>
+
+        <div class="card p-6 mb-6">
+          <div class="font-semibold text-sm mb-5" style="color:var(--text-900)">Top Rank Holders — School Toppers</div>
+          <div id="e-toppers-empty" class="hidden text-center text-slate-400 py-8">No student has passed every subject yet for this class &amp; exam.</div>
+          <div style="overflow-x:auto">
+          <table class="data-table consolidated-table w-full hidden" id="e-toppers-table">
+            <thead><tr id="e-toppers-head"></tr></thead>
+            <tbody id="e-toppers-rows"></tbody>
+          </table>
+          </div>
+        </div>
+
+        <div class="card p-6 mb-6">
+          <div class="font-semibold text-sm mb-5" style="color:var(--text-900)">Subject-wise Result — Max / Min / Average / Pass %</div>
+          <table class="data-table w-full">
+            <thead><tr><th>Subject</th><th>Max</th><th>Min</th><th>Average</th><th>Appeared</th><th>Passed</th><th>Pass %</th></tr></thead>
+            <tbody id="e-subject-rows"></tbody>
+          </table>
+        </div>
+
+        <div class="card p-6 mb-6">
+          <div class="font-semibold text-sm mb-1" style="color:var(--text-900)">No. of Subjects Failed — Distribution</div>
+          <p class="text-caption mb-5">Among students who appeared, how many subjects each student failed — split by gender.</p>
+          <div style="overflow-x:auto">
+          <table class="data-table consolidated-table w-full">
+            <thead><tr id="e-failed-head"></tr></thead>
+            <tbody id="e-failed-rows"></tbody>
+          </table>
+          </div>
+        </div>
+
+        <div class="card p-6">
+          <div class="font-semibold text-sm mb-2" style="color:var(--text-900)">Marks Range Distribution</div>
+          <p class="text-caption mb-5">Number of students falling in each total-marks range (out of <span id="e-max-total">—</span>).</p>
+          <table class="data-table w-full">
+            <thead><tr><th>Range</th><th>Students</th><th style="width:50%">Distribution</th></tr></thead>
+            <tbody id="e-bin-rows"></tbody>
+          </table>
+        </div>
+      </div>
+
     </div>
   </main>
 </div>
@@ -183,13 +269,18 @@ examSelect.innerHTML = EXAMS.map(e => `<option>${e}</option>`).join('');
 const classSelect = document.getElementById('class-select');
 classSelect.innerHTML = CLASS_LIST.map(c => `<option value="${c.code}">Class ${c.label}</option>`).join('');
 
+const examClassSelect = document.getElementById('exam-class-select');
+examClassSelect.innerHTML = CLASS_LIST.map(c => `<option value="${c.code}">Class ${c.label}</option>`).join('');
+
 let activeTab = 'class';
 function switchTab(tab){
   activeTab = tab;
   document.getElementById('tab-class').classList.toggle('hidden', tab !== 'class');
   document.getElementById('tab-overall').classList.toggle('hidden', tab !== 'overall');
+  document.getElementById('tab-exam').classList.toggle('hidden', tab !== 'exam');
   document.getElementById('tab-btn-class').classList.toggle('active', tab === 'class');
   document.getElementById('tab-btn-overall').classList.toggle('active', tab === 'overall');
+  document.getElementById('tab-btn-exam').classList.toggle('active', tab === 'exam');
 }
 
 function renderClassReport(){
@@ -245,8 +336,108 @@ function renderOverallReport(){
     </tr>`).join('')).join('');
 }
 
-function renderAll(){ renderClassReport(); renderOverallReport(); }
+const MEDIUM_LABEL = { TM:'Tamil Medium', EM:'English Medium', TOTAL:'Total' };
+
+function renderExamAnalysis(){
+  const code = examClassSelect.value;
+  const term = examSelect.value;
+  const stats = subjectWiseStats(code, term);
+  const dist = marksDistribution(code, term);
+
+  document.getElementById('exam-report-title').textContent = 'Class ' + (CLASS_LIST.find(c=>c.code===code)||{}).label + ' — ' + term + ' Consolidated Result Analysis';
+  document.getElementById('e-appeared').textContent = stats.total.appeared;
+  document.getElementById('e-passed').textContent = stats.total.passed;
+  document.getElementById('e-pass-pct').textContent = stats.total.appeared ? stats.total.passPct.toFixed(0)+'%' : '—';
+  document.getElementById('e-topper').textContent = stats.topper ? `${escapeHtml(stats.topper.student.name)} (${stats.topper.total}/${stats.total.maxMarks})` : '—';
+
+  const enroll = enrollmentBreakdown(code, term);
+  const pct = v => v===null ? '—' : v.toFixed(0)+'%';
+  const enrollRow = (label, r, bold) => `
+    <tr${bold ? ' class="font-bold" style="background:var(--bg-100,#F8FAFC)"' : ''}>
+      <td class="name-cell">${label}</td>
+      <td>${r.M.roll}</td><td>${r.F.roll}</td><td>${r.TOT.roll}</td>
+      <td>${r.M.appeared}</td><td>${r.F.appeared}</td><td>${r.TOT.appeared}</td>
+      <td>${r.M.passed}</td><td>${r.F.passed}</td><td>${r.TOT.passed}</td>
+      <td>${pct(r.M.passPct)}</td><td>${pct(r.F.passPct)}</td><td class="font-semibold">${pct(r.TOT.passPct)}</td>
+    </tr>`;
+  document.getElementById('e-enrollment-rows').innerHTML =
+    enroll.rows.map(r => enrollRow(MEDIUM_LABEL[r.medium], r)).join('') +
+    enrollRow(MEDIUM_LABEL.TOTAL, enroll.total, true);
+
+  const toppers = classToppers(code, term, 3);
+  const reportSubjects = REPORT_SUBJECTS_FOR_CLASS(code);
+  const medalColors = ['#F59E0B','#94A3B8','#B45309'];
+  document.getElementById('e-toppers-empty').classList.toggle('hidden', toppers.length>0);
+  document.getElementById('e-toppers-table').classList.toggle('hidden', toppers.length===0);
+  if (toppers.length){
+    document.getElementById('e-toppers-head').innerHTML =
+      `<th>Rank</th><th class="name-cell">Student</th><th>Reg. No.</th>` +
+      reportSubjects.map(sub => `<th>${SUBJECT_ABBR[sub]||sub}</th>`).join('') +
+      `<th>Total</th>`;
+    document.getElementById('e-toppers-rows').innerHTML = toppers.map(t => `
+      <tr>
+        <td><span class="rank-medal" style="background:${medalColors[t.rank-1]||'#0F4C81'};display:inline-flex;align-items:center;justify-content:center;margin:0 auto">${t.rank}</span></td>
+        <td class="name-cell font-semibold" style="color:var(--text-900)">${escapeHtml(t.student.name)}</td>
+        <td>${t.student.regno}</td>
+        ${reportSubjects.map(sub => `<td>${sub in t.marksBySubject ? t.marksBySubject[sub] : '<span class="cmr-na">—</span>'}</td>`).join('')}
+        <td class="font-bold text-primary">${t.total}</td>
+      </tr>`).join('');
+  }
+
+  const hist = failedSubjectsHistogram(code, term);
+  const failedHeadCols = Array.from({length: hist.subjectCount}, (_,i) => `<th>Failed ${i+1}</th>`).join('');
+  document.getElementById('e-failed-head').innerHTML =
+    `<th class="name-cell">Gender</th>${failedHeadCols}<th>Passed (All)</th><th>Absent (Any)</th><th>Total Roll</th>`;
+  const failedRow = (label, r, bold) => `
+    <tr${bold ? ' class="font-bold" style="background:var(--bg-100,#F8FAFC)"' : ''}>
+      <td class="name-cell">${label}</td>
+      ${r.failedCounts.map(c=>`<td>${c}</td>`).join('')}
+      <td class="text-success">${r.passedCount}</td>
+      <td>${r.absentCount}</td>
+      <td class="font-semibold">${r.roll}</td>
+    </tr>`;
+  document.getElementById('e-failed-rows').innerHTML =
+    failedRow('Male', hist.Male) + failedRow('Female', hist.Female) + failedRow('Total', hist.Total, true);
+
+  const fmt = (v, suffix) => v===null || v===undefined ? '—' : (suffix ? v.toFixed(0)+suffix : v);
+  const rows = stats.subjects.map(s => `
+    <tr>
+      <td class="font-semibold" style="color:var(--text-900)">${escapeHtml(s.subject)}</td>
+      <td>${fmt(s.max)}</td>
+      <td>${fmt(s.min)}</td>
+      <td>${s.avg===null?'—':s.avg.toFixed(1)}</td>
+      <td>${s.appeared}</td>
+      <td class="text-success">${s.passed}</td>
+      <td class="font-semibold">${fmt(s.passPct,'%')}</td>
+    </tr>`);
+  rows.push(`
+    <tr class="font-bold" style="background:var(--bg-100,#F8FAFC)">
+      <td>Total (out of ${stats.total.maxMarks})</td>
+      <td>${fmt(stats.total.max)}</td>
+      <td>${fmt(stats.total.min)}</td>
+      <td>${stats.total.avg===null?'—':stats.total.avg.toFixed(2)}</td>
+      <td>${stats.total.appeared}</td>
+      <td class="text-success">${stats.total.passed}</td>
+      <td class="text-primary">${fmt(stats.total.passPct,'%')}</td>
+    </tr>`);
+  document.getElementById('e-subject-rows').innerHTML = stats.total.appeared ? rows.join('') :
+    `<tr><td colspan="7" class="text-center text-slate-400 py-8">No marks entered for ${escapeHtml(term)} yet.</td></tr>`;
+
+  document.getElementById('e-max-total').textContent = dist.maxTotal;
+  const maxCount = Math.max(1, ...dist.bins.map(b=>b.count));
+  const binRows = dist.bins.map(b => `
+    <tr>
+      <td>${b.from}–${b.to}</td>
+      <td class="font-semibold">${b.count}</td>
+      <td><div style="background:var(--primary,#0F4C81);height:10px;border-radius:5px;width:${(b.count/maxCount*100).toFixed(0)}%"></div></td>
+    </tr>`).join('');
+  document.getElementById('e-bin-rows').innerHTML = binRows + (dist.notGraded ?
+    `<tr><td class="text-caption">Not yet graded / absent</td><td class="font-semibold">${dist.notGraded}</td><td></td></tr>` : '');
+}
+
+function renderAll(){ renderClassReport(); renderOverallReport(); renderExamAnalysis(); }
 classSelect.addEventListener('change', renderClassReport);
+examClassSelect.addEventListener('change', renderExamAnalysis);
 examSelect.addEventListener('change', renderAll);
 document.getElementById('print-btn').addEventListener('click', () => window.print());
 renderAll();

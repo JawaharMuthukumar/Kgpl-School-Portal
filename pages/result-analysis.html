@@ -38,7 +38,7 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="complaints.html"><i data-lucide="message-circle"></i>Complaints</a>
     <div class="sidebar-section-label">Operations</div>
     <a class="sidebar-link" href="certificate-generator.html"><i data-lucide="file-badge"></i>Certificates</a>
-    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
+    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Rank Card</a>
     <a class="sidebar-link" href="school-report.html"><i data-lucide="pie-chart"></i>Reports</a>
     <a class="sidebar-link" href="gallery.html"><i data-lucide="images"></i>Gallery</a>
     <div class="sidebar-section-label">System</div>
@@ -49,11 +49,12 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="take-attendance.html"><i data-lucide="calendar-check"></i>Take Attendance</a>
     <a class="sidebar-link active" href="result-analysis.html"><i data-lucide="pencil-line"></i>Enter Marks</a>
     <a class="sidebar-link" href="class-mark-report.html"><i data-lucide="clipboard-list"></i>Class Mark Report</a>
+    <div class="sidebar-section-label" id="my-class-label">My Class</div>
     <a class="sidebar-link" href="student-profile.html"><i data-lucide="graduation-cap"></i>Class Students</a>
     <a class="sidebar-link" href="teacher-add-student.html"><i data-lucide="user-round-plus"></i>Add Student</a>
     <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
     <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance Report</a>
-    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
+    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Rank Card</a>
     <a class="sidebar-link" href="school-report.html"><i data-lucide="pie-chart"></i>Reports</a>
     <a class="sidebar-link" href="gallery.html"><i data-lucide="images"></i>Gallery</a>
   </nav>
@@ -112,6 +113,7 @@ if (isTeacher){
   document.getElementById('nav-teacher').classList.remove('hidden');
   document.getElementById('sidebar-sub').textContent = 'Teacher Portal';
   document.getElementById('page-title').textContent = 'Enter Marks';
+  document.getElementById('my-class-label').textContent = session.assignedClass ? 'My Class · ' + classLabel(session.assignedClass).replace('Class ','') : 'My Class';
 }
 
 const classFilter = document.getElementById('class-filter');

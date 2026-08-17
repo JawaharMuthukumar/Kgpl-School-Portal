@@ -32,7 +32,7 @@ tailwind.config = { theme: { extend: {
     <a class="sidebar-link" href="teacher-add-student.html"><i data-lucide="user-round-plus"></i>Add Student</a>
     <a class="sidebar-link" href="class-timetable.html"><i data-lucide="calendar-days"></i>Class Timetable</a>
     <a class="sidebar-link" href="attendance-report.html"><i data-lucide="calendar-check"></i>Attendance Report</a>
-    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Marksheets</a>
+    <a class="sidebar-link" href="marksheet.html"><i data-lucide="file-text"></i>Rank Card</a>
     <a class="sidebar-link" href="school-report.html"><i data-lucide="pie-chart"></i>Reports</a>
     <a class="sidebar-link" href="#my-timetable-card" onclick="document.getElementById('my-timetable-card').scrollIntoView({behavior:'smooth'})"><i data-lucide="calendar-clock"></i>My Timetable</a>
     <a class="sidebar-link" href="#cert-requests-card" onclick="document.getElementById('cert-requests-card').scrollIntoView({behavior:'smooth'})"><i data-lucide="file-badge"></i>Certificate Requests<span id="cert-req-count-badge" class="hidden ml-auto"></span></a>
@@ -149,7 +149,7 @@ if (teacher){
     </tr>`).join('');
   if (teacher.assignedClass){
     document.getElementById('welcome-sub').textContent = 'Class Teacher — ' + classLabel(teacher.assignedClass);
-    document.getElementById('my-class-label').textContent = 'My Class · ' + teacher.assignedClass;
+    document.getElementById('my-class-label').textContent = 'My Class · ' + classLabel(teacher.assignedClass).replace('Class ','');
     const sc = classScorecard(teacher.assignedClass, 'Term 1');
     document.getElementById('kpi-strength').textContent = sc.total;
     document.getElementById('kpi-avg').textContent = sc.graded ? sc.avg.toFixed(1)+'%' : '—';
